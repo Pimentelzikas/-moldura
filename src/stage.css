@@ -1,13 +1,13 @@
 .stage,#stage{position:absolute;inset:0;overflow:hidden;container-type:size;background:#17181c;font-family:Instrument,sans-serif}
 .layer{position:absolute;inset:0;transition:opacity .9s ease}
 .layer>*{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
-.wg{position:absolute;transform:translate(-50%,-50%);font-size:calc(1cqh*var(--s));color:#fff;text-shadow:0 .1em 1.6em rgba(0,0,0,.35);line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.wg{position:absolute;transform:translate(-50%,-50%);font-size:calc(1cqh*var(--s));color:#fff;text-shadow:0 0 .35em rgba(0,0,0,.28),0 .1em 1.6em rgba(0,0,0,.42);line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .wg.escuro{color:#17181c;text-shadow:0 0 1.6em rgba(255,255,255,.35)}
 .wg.plate{padding:2em 2.4em;background:rgba(18,19,23,.52);border-radius:1.4em;text-shadow:none}
 .wg.escuro.plate{background:rgba(250,250,250,.78)}
 .wg b{font-weight:600}
 .wg .hora{font:600 15em/.86 Bricolage;letter-spacing:-.045em}
-.wg .dia{font:600 7em/.95 Bricolage;letter-spacing:-.03em}.wg .sub{font-size:2.4em;margin-top:.35em;opacity:.9}
+.wg .dia{font:600 7em/.95 Bricolage;letter-spacing:-.03em}.wg .sub{font-size:2.5em;margin-top:.35em;opacity:.95}
 .wg .cal{border-spacing:0;font-size:1.9em;text-align:center}.wg .cal td,.wg .cal th{width:2.1em;height:2.1em;padding:0;font-weight:400}.wg .cal th{opacity:.65;font-size:.8em}
 .wg .cal .hj{background:currentColor;border-radius:50%}.wg .cal .hj span{color:#17181c;font-weight:700}.wg.escuro .cal .hj span{color:#fff}
 .wg .mes{font:600 2.8em Bricolage;margin-bottom:.5em}
@@ -17,3 +17,31 @@
 .wg .sis i::after{content:'';display:block;height:100%;width:100%;transform-origin:0 0;transform:scaleX(var(--v,0));background:currentColor;transition:transform .8s}
 .wg .sis span{text-align:right}
 .wg .mus{font:600 4em/1.05 Bricolage;letter-spacing:-.02em;max-width:11em;overflow:hidden;text-overflow:ellipsis}.wg .bat{display:flex;align-items:center;gap:.5em;font-size:3.4em}.wg .bat i{width:2.6em;height:1.2em;border:.09em solid;border-radius:.3em;padding:.12em;display:block}.wg .bat i::after{content:'';display:block;height:100%;width:100%;background:currentColor;border-radius:.12em;transform-origin:0 0;transform:scaleX(var(--v))}
+.vin{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 50%,transparent 35%,rgba(0,0,0,.92) 108%)}
+.efeito{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.layer.respirar{animation:respirar 28s ease-in-out infinite alternate}.parado .layer.respirar{animation-play-state:paused}
+@keyframes respirar{from{transform:scale(1)}to{transform:scale(1.09)}}
+/* alinhamento: o ponto x é a esquerda, o centro ou a direita do widget */
+.wg.a-centro{text-align:center}.wg.a-esq{transform:translate(0,-50%);text-align:left}.wg.a-dir{transform:translate(-100%,-50%);text-align:right}
+.wg.a-esq .cal,.wg.a-dir .cal{text-align:center}
+/* fontes */
+.wg.f-fina :is(.hora,.dia,.tmp,.pilha,.mus,.mes,.ext-h,.carta){font-family:Bricolage;font-weight:200;letter-spacing:-.02em}
+.wg.f-serifa{font-family:Serifa}.wg.f-serifa :is(.hora,.dia,.tmp,.pilha,.mus,.mes,.ext-h,.ext-v,.ext-m,.carta,.frase){font-family:Serifa;font-weight:400;letter-spacing:-.01em}
+.wg.f-serifa .sub{font-style:normal;letter-spacing:.02em;font-size:2.8em}
+.wg .mini{font:500 .2em Instrument;letter-spacing:0;margin-left:.6em;opacity:.75;display:inline-flex;gap:.4em;vertical-align:top}.wg .mini i{font-style:normal}
+.wg .hora .mini{font-size:.21em;margin-top:.35em}.wg .pilha{font:700 17em/.82 Bricolage;letter-spacing:-.05em}.wg .pilha.m{opacity:.72}
+.wg .pilha~.mini,.wg .flip~.mini{font-size:2.4em;margin-left:0}
+.wg .ext-v{font-size:3.4em;opacity:.92;text-transform:capitalize}.wg .ext-h{font:600 11em/.95 Bricolage;letter-spacing:-.035em}.wg .ext-m{font-size:4em;line-height:1.15}
+.wg .flip{display:flex;gap:1.6em}.wg .carta{font:700 12em/1.25 Bricolage;letter-spacing:-.04em;padding:0 .14em;background:linear-gradient(#22242a 49.4%,#000 49.4% 50.6%,#1a1c21 50.6%);color:#f4f4f5;border-radius:.1em;text-shadow:none;min-width:1.45em;text-align:center;box-shadow:0 .05em .25em rgba(0,0,0,.4)}
+.wg.escuro .carta{background:linear-gradient(#fafafa 49.4%,#c9cccf 49.4% 50.6%,#efeff0 50.6%);color:#17181c}
+.wg .mostrador{width:26em;height:26em;display:block;fill:none;stroke:currentColor;stroke-linecap:round;overflow:visible;filter:drop-shadow(0 .2em 1em rgba(0,0,0,.3))}
+.wg.plate .mostrador{filter:none}.wg .mostrador .tq{stroke-width:1.5;opacity:.55}.wg .mostrador .tq.forte{stroke-width:3;opacity:1}.wg .mostrador .ph{stroke-width:6}.wg .mostrador .pm{stroke-width:3.5}.wg .mostrador .ps{stroke:#e8484f;stroke-width:1.5}.wg .mostrador .eixo{fill:currentColor;stroke:none}
+.wg.f-fina .mostrador .ph{stroke-width:3.8}.wg.f-fina .mostrador .pm{stroke-width:2.4}.wg.f-fina .mostrador .tq{display:none}.wg.f-fina .mostrador .tq.forte{display:inline;stroke-width:1.5}
+.wg .tarefas{list-style:none;margin:0;padding:0;font-size:2.4em;line-height:1.5;text-align:left;white-space:normal;max-width:16em}
+.wg .tarefas li{display:flex;gap:.6em;align-items:baseline}.wg .tarefas li::before{content:'';flex:none;width:.55em;height:.55em;border:.09em solid;border-radius:50%}
+.wg .tarefas li.feito{opacity:.5;text-decoration:line-through}.wg .tarefas li.feito::before{background:currentColor}
+.wg .frase{font-size:4.2em;line-height:1.2;white-space:pre-wrap;max-width:13em}
+.wg .barra-ano{height:.5em;width:30em;background:color-mix(in srgb,currentColor 25%,transparent);border-radius:1em;margin-top:1.4em;overflow:hidden;font-size:1em}
+.wg .barra-ano::after{content:'';display:block;height:100%;background:currentColor;transform-origin:0 0;transform:scaleX(var(--v))}
+.wg.a-centro .barra-ano{margin-left:auto;margin-right:auto}.wg.a-dir .barra-ano{margin-left:auto}
+.wg .viz{display:block;width:60em;height:12em}

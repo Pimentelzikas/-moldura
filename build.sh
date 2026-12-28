@@ -9,4 +9,5 @@ mkdir -p "$A/node_modules/koffi"; cp -r node_modules/koffi/{package.json,index.c
 cp -r "$2"/. "$A/node_modules/@koromix/koffi-win32-x64/"; rm -f "$A/node_modules/@koromix/koffi-win32-x64/win32_x64/koffi.lib"
 (cd "$OUT/locales" && ls | grep -vE '^(pt-BR|en-US)\.pak$' | xargs rm -f)
 node brand.mjs "$OUT/electron.exe" "$OUT/Moldura.exe"; rm "$OUT/electron.exe"
-makensis -V2 -INPUTCHARSET UTF8 installer.nsi
+VERSION=$(node -p "require('./package.json').version")
+makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$VERSION" installer.nsi

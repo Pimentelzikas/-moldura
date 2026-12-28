@@ -13,3 +13,19 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #l{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;align-content:start;scrollbar-color:#363a42 transparent}
 .i{padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0}.i:hover,.i.on{background:#25272d}.i span{max-width:100%;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #f{display:flex;gap:6px;justify-content:flex-end;border-top:1px solid #2b2e34;padding-top:12px}#f button{padding:8px 13px}#f button:hover{background:#25272d}#f .s{margin-right:auto}.none{grid-column:1/-1;color:#a9adb4;padding:20px}
+.bar.cima{align-items:flex-start;padding:10px 0 0}
+.claro{background:rgba(250,250,251,.82);color:#17181c;border:1px solid rgba(0,0,0,.08)}
+.claro .sep{background:rgba(0,0,0,.14)}.claro .k:hover,.claro .w:hover{background:rgba(0,0,0,.07)}.claro .w.on{background:rgba(0,0,0,.09)}
+/* barra de tarefas: ocupa a largura toda */
+.barra #d{width:100%;height:100%;border-radius:0;padding:0 10px;gap:12px;border-width:0}
+.barra.baixo #d.vidro,.barra.baixo #d.solido,.barra.baixo #d.claro{border-top-width:1px}.barra.cima #d.vidro,.barra.cima #d.solido,.barra.cima #d.claro{border-bottom-width:1px}
+.barra .z{display:flex;align-items:center;gap:2px;min-width:0}
+.barra .wins{flex:1;overflow:hidden;gap:4px}
+.barra .right{gap:6px;margin-left:auto}
+.barra #d .a{width:40px;height:40px;padding:6px}.barra #d .a:hover{transform:none;background:rgba(128,128,128,.18)}
+.barra .a img,.barra .lt{width:26px;height:26px}.barra .lt{font-size:13px;border-radius:7px}.barra .a svg{width:20px;height:20px}
+.w{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;max-width:190px;min-width:44px;flex:0 1 auto;position:relative}
+.w img{width:20px;height:20px;flex:none}.w .lt{width:20px;height:20px;font-size:11px;border-radius:5px;flex:none}.w div:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;min-width:0}
+.w:hover{background:rgba(255,255,255,.1)}.w.on{background:rgba(255,255,255,.14)}.w.on::after{content:'';position:absolute;left:35%;right:35%;bottom:2px;height:2px;border-radius:2px;background:#e8484f}
+.barra .mu{width:140px;text-align:right}.st{font-size:12px;opacity:.85;white-space:nowrap;padding:0 6px;font-variant-numeric:tabular-nums}
+.when{text-align:right;line-height:1.1;padding:0 4px 0 6px}.barra .h{font-size:15px;padding:0}.dt{font-size:11px;opacity:.75;white-space:nowrap}.dt::first-letter{text-transform:uppercase}

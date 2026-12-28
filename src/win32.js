@@ -1,5 +1,6 @@
 // Ponte com o Windows: coloca uma janela atrás dos ícones da área de trabalho
 // e descobre se há um jogo/janela cobrindo a tela.
+const os = require('os');
 const isWin = process.platform === 'win32';
 let api = null;
 
@@ -9,7 +10,26 @@ if (isWin) {
   koffi.struct('POINT', { x: 'int32_t', y: 'int32_t' });
   koffi.struct('RECT', { left: 'int32_t', top: 'int32_t', right: 'int32_t', bottom: 'int32_t' });
   const a = koffi.load('advapi32.dll');
+  const k = koffi.load('kernel32.dll'), sh = koffi.load('shell32.dll'), dwm = koffi.load('dwmapi.dll');
+  koffi.struct('APPBARDATA', { cbSize: 'uint32_t', hWnd: 'intptr_t', uCallbackMessage: 'uint32_t', uEdge: 'uint32_t', rc: 'RECT', lParam: 'intptr_t' });
+  koffi.proto('int __stdcall EnumWindowsProc(intptr_t h, intptr_t l)');
   api = {
+    appbarSize: koffi.sizeof('APPBARDATA'),
+    SHAppBarMessage: sh.func('uintptr_t __stdcall SHAppBarMessage(uint32_t msg, _Inout_ APPBARDATA *d)'),
+    EnumWindows: u.func('int __stdcall EnumWindows(EnumWindowsProc *cb, intptr_t l)'),
+    IsWindowVisible: u.func('int __stdcall IsWindowVisible(intptr_t h)'),
+    IsIconic: u.func('int __stdcall IsIconic(intptr_t h)'),
+    // Async: janela de outro programa travado não pode travar a Moldura junto.
+    ShowWindowAsync: u.func('int __stdcall ShowWindowAsync(intptr_t h, int cmd)'),
+    SetForegroundWindow: u.func('int __stdcall SetForegroundWindow(intptr_t h)'),
+    GetWindow: u.func('intptr_t __stdcall GetWindow(intptr_t h, uint32_t cmd)'),
+    GetWindowTextW: u.func('int __stdcall GetWindowTextW(intptr_t h, _Out_ uint16_t *buf, int n)'),
+    GetWindowThreadProcessId: u.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t h, _Out_ uint32_t *pid)'),
+    BroadcastSetting: u.func('__stdcall', 'SendMessageTimeoutW', 'intptr_t', ['intptr_t', 'uint32_t', 'uintptr_t', 'str16', 'uint32_t', 'uint32_t', koffi.out(koffi.pointer('uintptr_t'))]),
+    DwmGetWindowAttribute: dwm.func('int32_t __stdcall DwmGetWindowAttribute(intptr_t h, uint32_t attr, _Out_ uint32_t *v, uint32_t cb)'),
+    OpenProcess: k.func('intptr_t __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)'),
+    QueryFullProcessImageNameW: k.func('int __stdcall QueryFullProcessImageNameW(intptr_t h, uint32_t flags, _Out_ uint16_t *buf, _Inout_ uint32_t *n)'),
+    CloseHandle: k.func('int __stdcall CloseHandle(intptr_t h)'),
     keybd_event: u.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'),
     RegGetValueW: a.func('int32_t __stdcall RegGetValueW(intptr_t k, str16 sub, str16 val, uint32_t flags, _Out_ uint32_t *type, _Out_ uint16_t *buf, _Inout_ uint32_t *cb)'),
     RegSetKeyValueW: a.func('int32_t __stdcall RegSetKeyValueW(intptr_t k, str16 sub, str16 val, uint32_t type, const uint16_t *buf, uint32_t cb)'),
@@ -132,7 +152,135 @@ function writeCursors(map) {
   api.SystemParametersInfoW(0x57, 0, null, 0);
 }
 const steamPath = () => (isWin ? readReg('Software\\Valve\\Steam', 'SteamPath')?.text : null);
-const VK = { tocar: 0xb3, proxima: 0xb0, anterior: 0xb1 };
+const VK = { tocar: 0xb3, proxima: 0xb0, anterior: 0xb1, mudo: 0xad, menos: 0xae, mais: 0xaf };
 function mediaKey(k) { if (isWin && VK[k]) { api.keybd_event(VK[k], 0, 1, 0); api.keybd_event(VK[k], 0, 3, 0); } }
 
-module.exports = { readCursors, writeCursors, steamPath, mediaKey, isWin, attach, isAttached, foreground, restoreDesktop };
+const text = (buf, n) => String.fromCharCode(...buf.subarray(0, Math.max(0, n)));
+const className = (h) => { const b = new Uint16Array(256); return text(b, api.GetClassNameW(h, b, 256)); };
+
+// ---------- barra de tarefas do Windows ----------
+function taskbars() {
+  const out = [], main = api.FindWindowExW(0, 0, 'Shell_TrayWnd', null);
+  if (main) out.push(main);
+  for (let h = 0, i = 0; i < 16; i++) { h = api.FindWindowExW(0, h, 'Shell_SecondaryTrayWnd', null); if (!h) break; out.push(h); }
+  return out;
+}
+const appbarData = (h, extra) => ({ cbSize: api.appbarSize, hWnd: h, uCallbackMessage: 0x0401, uEdge: 3, rc: { left: 0, top: 0, right: 0, bottom: 0 }, lParam: 0, ...extra });
+const ABM = { NEW: 0, REMOVE: 1, QUERYPOS: 2, SETPOS: 3, GETSTATE: 4, SETSTATE: 10 };
+function getAutoHide() { return isWin && !!(Number(api.SHAppBarMessage(ABM.GETSTATE, appbarData(0))) & 1); }
+function setAutoHide(on) {
+  const h = isWin && taskbars()[0];
+  if (h) api.SHAppBarMessage(ABM.SETSTATE, appbarData(h, { lParam: on ? 1 : 2 }));
+}
+// Só mexe no que precisa: é chamada uma vez por segundo enquanto a barra deve ficar escondida.
+function setTaskbarVisible(v) {
+  if (!isWin) return;
+  for (const h of taskbars()) if (!!api.IsWindowVisible(h) !== v) api.ShowWindowAsync(h, v ? 5 : 0);
+}
+
+// Reserva um pedaço da tela para a nossa barra, para as janelas maximizadas não cobrirem.
+function appbar(win, edge, rect) { // rect = monitor em pixels físicos + height
+  if (!isWin) return null;
+  const h = handleOf(win), bottom = edge !== 'cima';
+  const rc = { left: rect.x, right: rect.x + rect.width, top: bottom ? rect.y + rect.height - rect.bar : rect.y, bottom: bottom ? rect.y + rect.height : rect.y + rect.bar };
+  api.SHAppBarMessage(ABM.NEW, appbarData(h));
+  const d = appbarData(h, { uEdge: bottom ? 3 : 1, rc });
+  api.SHAppBarMessage(ABM.QUERYPOS, d);
+  if (bottom) d.rc.top = d.rc.bottom - rect.bar; else d.rc.bottom = d.rc.top + rect.bar;
+  api.SHAppBarMessage(ABM.SETPOS, d);
+  return { x: d.rc.left, y: d.rc.top, width: d.rc.right - d.rc.left, height: d.rc.bottom - d.rc.top };
+}
+function appbarRemove(win) { if (isWin && !win.isDestroyed()) api.SHAppBarMessage(ABM.REMOVE, appbarData(handleOf(win))); }
+
+// ---------- janelas abertas (para a nossa barra) ----------
+const exeCache = new Map();
+function exeOf(pid) {
+  if (exeCache.has(pid)) return exeCache.get(pid);
+  let out = '';
+  const p = api.OpenProcess(0x1000, 0, pid);
+  if (p) {
+    const b = new Uint16Array(1024), n = [1024];
+    if (api.QueryFullProcessImageNameW(p, 0, b, n)) out = text(b, n[0]);
+    api.CloseHandle(p);
+  }
+  if (exeCache.size > 500) exeCache.clear();
+  exeCache.set(pid, out);
+  return out;
+}
+const NOT_APPS = new Set(['Progman', 'WorkerW', 'Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Windows.UI.Core.CoreWindow']);
+function openWindows(skip) { // skip = janelas da própria Moldura que não entram
+  if (!isWin) return [];
+  const out = [], fg = String(api.GetForegroundWindow());
+  api.EnumWindows((h) => {
+    try {
+      if (!api.IsWindowVisible(h) || skip?.has(String(h))) return 1;
+      const ex = BigInt(api.GetWindowLongPtrW(h, -20));
+      if (ex & 0x80n) return 1; // janela de ferramenta
+      if (api.GetWindow(h, 4) && !(ex & 0x40000n)) return 1; // filha de outra
+      const cloaked = [0];
+      if (api.DwmGetWindowAttribute(h, 14, cloaked, 4) === 0 && cloaked[0]) return 1;
+      const b = new Uint16Array(256), title = text(b, api.GetWindowTextW(h, b, 256));
+      if (!title || NOT_APPS.has(className(h))) return 1;
+      const pid = [0];
+      api.GetWindowThreadProcessId(h, pid);
+      out.push({ h: String(h), title, exe: exeOf(pid[0]), active: String(h) === fg });
+    } catch {}
+    return 1;
+  }, 0);
+  return out;
+}
+function activate(h) {
+  if (!isWin) return;
+  const w = BigInt(h);
+  if (!api.IsWindow(w)) return;
+  if (api.IsIconic(w)) { api.ShowWindowAsync(w, 9); api.SetForegroundWindow(w); }
+  else if (String(api.GetForegroundWindow()) === String(h)) api.ShowWindowAsync(w, 6);
+  else api.SetForegroundWindow(w);
+}
+
+// ---------- ícones da área de trabalho ----------
+function defView() {
+  let v = api.FindWindowExW(api.FindWindowExW(0, 0, 'Progman', null), 0, 'SHELLDLL_DefView', null);
+  for (let w = 0, i = 0; !v && i < 200; i++) { w = api.FindWindowExW(0, w, 'WorkerW', null); if (!w) break; v = api.FindWindowExW(w, 0, 'SHELLDLL_DefView', null); }
+  return v;
+}
+function iconsVisible() {
+  if (!isWin) return true;
+  const v = defView(), list = v && api.FindWindowExW(v, 0, 'SysListView32', null);
+  return !list || !!api.IsWindowVisible(list);
+}
+function setDesktopIcons(show) {
+  if (!isWin) return false;
+  const v = defView();
+  if (!v || iconsVisible() === show) return false;
+  api.SendMessageTimeoutW(v, 0x111, 0x7402, 0, 0, 1000, [0]); // o mesmo que "Exibir > Mostrar ícones"
+  return true;
+}
+
+// ---------- ajustes da barra do Windows (registro) ----------
+const ADV = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced';
+const SEARCH = 'Software\\Microsoft\\Windows\\CurrentVersion\\Search';
+const TWEAKS = { align: [ADV, 'TaskbarAl', 1], taskview: [ADV, 'ShowTaskViewButton', 1], search: [SEARCH, 'SearchboxTaskbarMode', 2] };
+function readDword(sub, val) {
+  const buf = new Uint16Array(4), cb = [8], type = [0];
+  if (api.RegGetValueW(HKCU, sub, val, 0x1000ffff, type, buf, cb) !== 0 || type[0] !== 4) return null;
+  return (buf[0] | (buf[1] << 16)) >>> 0;
+}
+function taskbarTweaks() {
+  if (!isWin) return { windows11: false, align: 1, taskview: 1, search: 2, autohide: false };
+  const out = { windows11: +os.release().split('.')[2] >= 22000, autohide: getAutoHide() };
+  for (const [k, [sub, val, def]] of Object.entries(TWEAKS)) out[k] = readDword(sub, val) ?? def;
+  return out;
+}
+function setTaskbarTweak(k, v) {
+  if (!isWin) return;
+  if (k === 'autohide') return setAutoHide(!!v);
+  const t = TWEAKS[k];
+  if (!t) return;
+  const n = Math.max(0, Math.min(3, v | 0));
+  const e = api.RegSetKeyValueW(HKCU, t[0], t[1], 4, new Uint16Array([n, 0]), 4);
+  if (e) throw new Error('registro ' + e);
+  api.BroadcastSetting(0xffff, 0x1a, 0, 'TraySettings', 2, 500, [0]); // avisa o Explorer
+}
+
+module.exports = { taskbars, getAutoHide, setAutoHide, setTaskbarVisible, appbar, appbarRemove, openWindows, activate, iconsVisible, setDesktopIcons, taskbarTweaks, setTaskbarTweak, handleOf, readCursors, writeCursors, steamPath, mediaKey, isWin, attach, isAttached, foreground, restoreDesktop };

@@ -1,10 +1,14 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, dialog, protocol, powerMonitor, nativeImage, shell, net } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, dialog, protocol, powerMonitor, nativeImage, shell, net, session, desktopCapturer } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { Readable } = require('stream');
+const { spawn } = require('child_process');
 const win32 = require('./win32');
+const createOnline = require('./online');
+const createUpdater = require('./updater');
+const PKG = require('../package.json');
 
 const SRC = __dirname;
 const TYPES = {
@@ -17,27 +21,31 @@ const MIME = {
   jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp',
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm',
 };
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' moldura: data: blob:; media-src moldura:; frame-src moldura:; connect-src 'none'; object-src 'none'; base-uri 'none'";
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' moldura: data: blob: https://th.wallhaven.cc; media-src moldura:; frame-src moldura:; connect-src 'none'; object-src 'none'; base-uri 'none'";
 // HTML importado roda isolado: sem internet e sem acesso ao app.
 const LIB_CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob:; style-src 'unsafe-inline' data:; img-src data: blob:; media-src data: blob:; font-src data:";
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'moldura', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-if (!app.requestSingleInstanceLock()) app.quit();
+// --sair: o instalador usa para fechar a Moldura com educação antes de atualizar.
+const leaving = !app.requestSingleInstanceLock() || process.argv.includes('--sair');
+if (leaving) app.quit();
 
 // ---------- estado ----------
 let DATA, LIB, FILE;
 const DEFAULTS = {
   library: [], favorites: [], monitors: {}, widgets: {},
-  dock: { on: false, style: 'vidro', pins: [] }, cursors: { on: null, backup: null, packs: [] },
+  dock: { on: false, style: 'vidro', pins: [], mode: 'dock', pos: 'baixo', hideBar: false, show: { janelas: true, musica: true, clima: true, sistema: false, volume: true, data: true } },
+  desktop: { hideIcons: false, iconsByUs: false, barHidden: false, prevAutoHide: false },
+  cursors: { on: null, backup: null, packs: [] }, presets: [], updateTried: null,
   settings: {
     volume: 0, fps: 30, quality: 0.75, theme: 'escuro',
     pauseFullscreen: true, pauseMaximized: true, pauseBattery: true,
-    autostart: false, closeToTray: true, rotate: 0, rotateFrom: 'tudo', city: null,
+    autostart: false, closeToTray: true, autoUpdate: true, rotate: 0, rotateFrom: 'tudo', city: null,
   },
 };
-let extras = null;
+let extras = null, online = null, updater = null;
 let state, manualPause = false, quitting = false, ui = null, tray = null;
 const walls = new Map(); // chave do monitor -> { win, paused }
 let saveTimer;
@@ -51,7 +59,7 @@ function loadState() {
   try { s = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) {
     if (e.code !== 'ENOENT') try { fs.copyFileSync(FILE, FILE + '.quebrado'); } catch {}
   }
-  state = { ...structuredClone(DEFAULTS), ...s, dock: { ...DEFAULTS.dock, ...(s.dock || {}) }, cursors: { ...structuredClone(DEFAULTS.cursors), ...(s.cursors || {}) }, settings: { ...DEFAULTS.settings, ...(s.settings || {}) } };
+  state = { ...structuredClone(DEFAULTS), ...s, dock: { ...DEFAULTS.dock, ...(s.dock || {}), show: { ...DEFAULTS.dock.show, ...(s.dock?.show || {}) } }, desktop: { ...DEFAULTS.desktop, ...(s.desktop || {}) }, cursors: { ...structuredClone(DEFAULTS.cursors), ...(s.cursors || {}) }, settings: { ...DEFAULTS.settings, ...(s.settings || {}) } };
 }
 function flush() {
   clearTimeout(saveTimer); saveTimer = null;
@@ -63,14 +71,14 @@ function changed() {
   if (!saveTimer) saveTimer = setTimeout(flush, 400);
   const snap = snapshot();
   if (ui && !ui.isDestroyed()) ui.webContents.send('state', snap);
-  for (const [key, w] of walls) if (!w.win.isDestroyed()) w.win.webContents.send('wall', wallView(key));
+  for (const [key, w] of walls) if (!w.win.isDestroyed()) { w.win.webContents.send('wall', wallView(key)); syncAudio(key, w.win); }
   refreshTray();
 }
 
 const displays = () => screen.getAllDisplays()
   .sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y)
   .map((d, i) => ({ key: String(d.id), n: i + 1, primary: d.id === screen.getPrimaryDisplay().id, bounds: d.bounds, px: { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) } }));
-const snapshot = () => ({ ...state, displays: displays(), paused: manualPause, version: app.getVersion(), windows: win32.isWin, weather, music: extras?.music() });
+const snapshot = () => ({ ...state, displays: displays(), paused: manualPause, version: app.getVersion(), windows: win32.isWin, weather, music: extras?.music(), update: updater?.status() });
 function resolve(id) {
   if (!id) return null;
   if (id.startsWith('s:')) return { id, type: 'scene', scene: id.slice(2) };
@@ -81,7 +89,7 @@ function wallView(key) {
   const m = state.monitors[key] || {};
   const { volume, fps, quality } = state.settings;
   const first = displays().find((d) => state.monitors[d.key]?.wp)?.key;
-  return { wp: resolve(m.wp), pos: m.pos || null, widgets: state.widgets[key] || [], weather, music: extras?.music(), settings: { volume: key === first ? volume : 0, fps, quality } };
+  return { wp: resolve(m.wp), pos: m.pos || null, fx: m.fx || null, widgets: state.widgets[key] || [], weather, music: extras?.music(), settings: { volume: key === first ? volume : 0, fps, quality } };
 }
 
 // ---------- janelas de wallpaper ----------
@@ -103,12 +111,18 @@ function openWall(key) {
   win.webContents.on('did-finish-load', () => {
     if (win.isDestroyed()) return;
     win.webContents.send('wall', wallView(key));
+    syncAudio(key, win);
     win.showInactive();
     let ok = false;
     try { ok = win32.attach(win, physical(d)); } catch (e) { log('attach', e); }
     if (!ok) { win.destroy(); log('attach', 'não consegui prender a janela na área de trabalho'); if (ui && !warned) ui.webContents.send('toast', 'Não consegui colocar o wallpaper na área de trabalho. Vou tentar de novo em instantes.'); warned = true; }
   });
   win.loadURL('moldura://app/wall.html');
+}
+function syncAudio(key, win) {
+  if (win.webContents.isLoading()) return;
+  const on = (state.widgets[key] || []).some((w) => w.type === 'audio');
+  win.webContents.executeJavaScript(`window.molduraAudio && window.molduraAudio(${on})`, true).catch((e) => log('som', e));
 }
 function syncWalls(rebuild) {
   const live = new Set(displays().filter((d) => state.monitors[d.key]?.wp || (state.widgets[d.key] || []).length && state.monitors[d.key]?.wp).map((d) => d.key));
@@ -174,11 +188,12 @@ async function getJSON(url) {
 async function updateWeather() {
   const c = state.settings.city;
   if (!c) { weather = null; return; }
-  if (!Object.values(state.widgets).flat().some((w) => w.type === 'clima')) return;
+  const inBar = state.dock.on && state.dock.mode === 'barra' && state.dock.show.clima;
+  if (!inBar && !Object.values(state.widgets).flat().some((w) => w.type === 'clima')) return;
   try {
     const j = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto`);
     weather = { city: c.name, temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, max: Math.round(j.daily.temperature_2m_max[0]), min: Math.round(j.daily.temperature_2m_min[0]) };
-    changed();
+    changed(); extras?.refreshDock();
   } catch (e) { log('clima', e); }
 }
 
@@ -188,15 +203,15 @@ function apply(id, key) {
   const keys = key === 'todos' ? displays().map((d) => d.key) : [key];
   for (const k of keys) {
     const old = state.monitors[k] || {};
-    state.monitors[k] = { wp: id, pos: old.wp === id ? old.pos : null };
+    state.monitors[k] = { wp: id, pos: old.wp === id ? old.pos : null, fx: old.fx || null };
   }
   changed(); syncWalls();
 }
 const SCENE_IDS = ['scenes-dark.js', 'scenes.js'].flatMap((f) => [...fs.readFileSync(path.join(SRC, f), 'utf8').matchAll(/(?:\{ id: |^  S\()'([a-z-]+)'/gm)]).map((m) => 's:' + m[1]);
 function shuffle() {
-  const all = [...SCENE_IDS, ...state.library.map((x) => x.id)];
-  const favs = state.favorites.filter(resolve);
-  const base = state.settings.rotateFrom === 'favoritos' && favs.length ? favs : all;
+  const mine = state.library.map((x) => x.id), all = [...SCENE_IDS, ...mine];
+  const favs = state.favorites.filter(resolve), from = state.settings.rotateFrom;
+  const base = from === 'favoritos' && favs.length ? favs : from === 'meus' && mine.length ? mine : all;
   for (const d of displays()) {
     const opts = base.filter((x) => x !== state.monitors[d.key]?.wp);
     if (opts.length) apply(opts[crypto.randomInt(opts.length)], d.key);
@@ -238,7 +253,16 @@ function removeItem(id) {
 }
 
 const num = (v, a, b, d) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d);
-const WTYPES = ['relogio', 'data', 'calendario', 'nota', 'clima', 'sistema', 'musica', 'bateria', 'saudacao'];
+const WTYPES = ['relogio', 'data', 'calendario', 'nota', 'clima', 'sistema', 'musica', 'bateria', 'saudacao', 'contagem', 'tarefas', 'frase', 'ano', 'audio'];
+const pick = (v, list) => (list.includes(v) ? v : list[0]);
+const cleanWidgets = (list) => (Array.isArray(list) ? list : []).slice(0, 20).filter((w) => WTYPES.includes(w?.type)).map((w) => ({
+  id: String(w.id).slice(0, 40), type: w.type, x: num(w.x, 0, 100, 50), y: num(w.y, 0, 100, 50), s: num(w.s, 0.4, 3, 1),
+  tone: w.tone === 'escuro' ? 'escuro' : 'claro', plate: !!w.plate, text: String(w.text || '').slice(0, 400),
+  v: pick(w.v, ['digital', 'empilhado', 'analogico', 'extenso', 'flip']), f: pick(w.f, ['padrao', 'fina', 'serifa']), a: pick(w.a, ['centro', 'esq', 'dir']),
+  h12: !!w.h12, sec: !!w.sec, d: /^\d{4}-\d\d-\d\d$/.test(w.d) ? w.d : '', color: /^#[0-9a-f]{6}$/i.test(w.color) ? w.color : '',
+}));
+const EFFECTS = ['', 'respirar', 'chuva', 'neve', 'brasas', 'petalas', 'vagalumes', 'poeira'];
+const cleanFx = (f) => f ? { brilho: num(f.brilho, 0.3, 1.3, 1), sat: num(f.sat, 0, 1.6, 1), blur: num(f.blur, 0, 20, 0), vinheta: num(f.vinheta, 0, 1, 0), efeito: pick(f.efeito, EFFECTS) } : null;
 const API = {
   get: () => snapshot(),
   apply: (id, key) => apply(id ? String(id) : null, String(key)),
@@ -252,12 +276,29 @@ const API = {
     changed();
   },
   widgets: (key, list) => {
-    state.widgets[key] = (Array.isArray(list) ? list : []).slice(0, 20).filter((w) => WTYPES.includes(w?.type)).map((w) => ({
-      id: String(w.id).slice(0, 40), type: w.type, x: num(w.x, 0, 100, 50), y: num(w.y, 0, 100, 50), s: num(w.s, 0.4, 3, 1),
-      tone: w.tone === 'escuro' ? 'escuro' : 'claro', plate: !!w.plate, text: String(w.text || '').slice(0, 400),
-    }));
+    state.widgets[key] = cleanWidgets(list);
     changed(); updateWeather(); extras.syncMusic();
   },
+  fx: (key, fx) => {
+    const m = (state.monitors[key] ||= { wp: null, pos: null });
+    m.fx = cleanFx(fx); changed();
+  },
+  presetSave: (key, name) => {
+    const widgets = cleanWidgets(state.widgets[key]), fx = cleanFx(state.monitors[key]?.fx);
+    if (!widgets.length && !fx) return false;
+    state.presets = [...state.presets, { id: 'p-' + crypto.randomUUID(), name: String(name || '').trim().slice(0, 30) || 'Meu preset', widgets, fx }].slice(-20);
+    changed(); return true;
+  },
+  presetRemove: (id) => { state.presets = state.presets.filter((p) => p.id !== String(id)); changed(); },
+  onlineCats: () => online.cats(),
+  search: (o) => online.search({ cat: String(o?.cat || ''), q: String(o?.q || ''), sort: String(o?.sort || ''), page: +o?.page || 1, seed: String(o?.seed || '') }),
+  download: async (id, title) => {
+    try { return { ok: await online.download(String(id), String(title || '')) }; }
+    catch (e) { log('baixar', e); return { error: /^HTTP|abort|fetch|net::/i.test(e.message) || e.name === 'TimeoutError' ? 'Não consegui baixar. Confira a internet e tente de novo.' : e.message }; }
+  },
+  webPage: (id) => { if (/^[a-z0-9]{4,8}$/i.test(String(id))) shell.openExternal('https://wallhaven.cc/w/' + id); },
+  updateCheck: () => updater?.check(true),
+  updateInstall: () => updater?.install(true),
   settings: (p) => {
     const s = state.settings, d = DEFAULTS.settings;
     for (const k of Object.keys(d)) if (k in p && k !== 'city') {
@@ -356,7 +397,7 @@ function refreshTray() {
   ]));
 }
 
-app.on('second-instance', () => app.isReady() && openUI());
+app.on('second-instance', (_e, argv) => { if (argv.includes('--sair')) app.quit(); else if (app.isReady()) openUI(); });
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => { quitting = true; });
 app.on('will-quit', () => {
@@ -365,10 +406,46 @@ app.on('will-quit', () => {
   for (const w of walls.values()) if (!w.win.isDestroyed()) w.win.destroy();
   try { win32.restoreDesktop(); } catch {}
 });
+function startUpdater() {
+  // Só no app instalado (em "npm start" não há o que atualizar).
+  if (!win32.isWin || !app.isPackaged) return;
+  updater = createUpdater({
+    version: app.getVersion(), repo: PKG.moldura?.updates, dir: path.join(DATA, 'atualizacao'),
+    fetch: (...a) => net.fetch(...a), log, quit: () => app.quit(),
+    run: (file, args) => spawn(file, args, { detached: true, stdio: 'ignore' }).unref(),
+    onStatus: (s) => { if (ui && !ui.isDestroyed()) ui.webContents.send('update', s); },
+    auto: () => state.settings.autoUpdate,
+    // instala sozinho só com a janela fechada, o PC parado há um minuto e sem jogo em tela cheia
+    canInstall: () => {
+      if (ui && ui.isVisible()) return false;
+      try { if (powerMonitor.getSystemIdleTime() < 60) return false; const fg = win32.foreground(); if (fg && !fg.zoomed) { const b = physical(screen.getPrimaryDisplay()); if (fg.rect.right - fg.rect.left >= b.width && fg.rect.bottom - fg.rect.top >= b.height) return false; } } catch (e) { log('atualização', e); return false; }
+      return true;
+    },
+    memory: { get: () => state.updateTried, set: (v) => { state.updateTried = v; flush(); } },
+  });
+  const check = () => { if (state.settings.autoUpdate) updater.check(); };
+  setTimeout(check, 20000);
+  setInterval(check, 3 * 3600000);
+  setInterval(() => updater.maybeInstall(), 60000);
+}
+
 app.whenReady().then(() => {
+  if (leaving) return;
   app.setAppUserModelId('app.moldura.desktop');
   loadState();
   protocol.handle('moldura', serve);
+  online = createOnline({
+    fetch: (...a) => net.fetch(...a), state: () => state, libDir: () => LIB,
+    addToLibrary: ({ file, type, title, wh }) => { const id = 'u:' + path.parse(file).name; state.library.unshift({ id, type, title, file, wh, at: Date.now() }); changed(); return id; },
+    screenPx: () => { const d = screen.getPrimaryDisplay(); return { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) }; },
+  });
+  // Captura o som do PC (loopback) apenas para as janelas de wallpaper, para o visualizador.
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    const ours = [...walls.values()].some((w) => !w.win.isDestroyed() && w.win.webContents.mainFrame === request.frame);
+    if (!ours) return callback({});
+    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+      .then((s) => callback(s[0] ? { video: s[0], audio: 'loopback' } : {})).catch((e) => { log('som', e); callback({}); });
+  });
   ipcMain.handle('api', (e, name, ...args) => {
     if (e.sender !== ui?.webContents || e.senderFrame !== ui.webContents.mainFrame || !Object.hasOwn(API, name)) throw new Error('negado');
     return API[name](...args);
@@ -380,7 +457,7 @@ app.whenReady().then(() => {
   extras = require('./extras')({
     S: () => state, log, changed, flush, guard, addFile, shuffle, openUI, ui: () => ui, lib: () => LIB,
     toast: (m) => { if (ui && !ui.isDestroyed()) ui.webContents.send('toast', m); },
-    onMusic: () => changed(),
+    onMusic: () => changed(), weather: () => weather,
   });
   Object.assign(API, extras.API);
   tray = new Tray(icon().resize({ width: 32, height: 32 }));
@@ -389,6 +466,7 @@ app.whenReady().then(() => {
   refreshTray();
   if (!process.argv.includes('--oculto')) openUI();
   syncWalls();
+  startUpdater();
   let rt;
   const relayout = () => { clearTimeout(rt); rt = setTimeout(() => { syncWalls(true); changed(); }, 900); };
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, relayout);
