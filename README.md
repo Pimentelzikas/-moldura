@@ -15,10 +15,18 @@ O Vitral deixa a área de trabalho do Windows com a sua cara. Você escolhe o fu
 
 São 27 composições prontas, divididas em Clean, Editorial, Vibe e Rotina. Clique, veja na hora e ajuste o que quiser.
 
-| | | |
-|:-:|:-:|:-:|
-| <img src="docs/preset-poster.jpg" alt="Preset Pôster"><br>Pôster | <img src="docs/preset-capa.jpg" alt="Preset Capa de revista"><br>Capa de revista | <img src="docs/preset-legenda.jpg" alt="Preset Legenda de museu"><br>Legenda de museu |
-| <img src="docs/preset-editorial.jpg" alt="Preset Editorial"><br>Editorial | <img src="docs/preset-canto.jpg" alt="Preset Cantinho"><br>Cantinho | <img src="docs/preset-manifesto.jpg" alt="Preset Manifesto"><br>Manifesto |
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/preset-poster.jpg" alt="Preset Pôster"><br><sub>Pôster</sub></td>
+    <td align="center" width="33%"><img src="docs/preset-capa.jpg" alt="Preset Capa de revista"><br><sub>Capa de revista</sub></td>
+    <td align="center" width="33%"><img src="docs/preset-legenda.jpg" alt="Preset Legenda de museu"><br><sub>Legenda de museu</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/preset-editorial.jpg" alt="Preset Editorial"><br><sub>Editorial</sub></td>
+    <td align="center" width="33%"><img src="docs/preset-canto.jpg" alt="Preset Cantinho"><br><sub>Cantinho</sub></td>
+    <td align="center" width="33%"><img src="docs/preset-manifesto.jpg" alt="Preset Manifesto"><br><sub>Manifesto</sub></td>
+  </tr>
+</table>
 
 ## Monte a sua
 
@@ -36,12 +44,12 @@ Arraste os widgets na prévia, mude fonte e cor, aplique filtros e efeitos como 
 
 ## E ainda
 
-| | |
-|---|---|
-| **Barra de tarefas ou dock** | Apps no centro, janelas abertas, música, volume, clima e relógio |
-| **Widgets** | Relógio em cinco estilos, calendário, clima, música, tarefas, contagem regressiva e mais |
-| **Área limpa** | Esconda os ícones ou a barra do Windows quando quiser |
-| **Detalhes** | Um wallpaper por monitor, cursores, melhoria de imagem, troca automática e pausa em jogos |
+<table>
+  <tr><td><b>Barra de tarefas ou dock</b></td><td>Apps no centro, janelas abertas, música, volume, clima e relógio</td></tr>
+  <tr><td><b>Widgets</b></td><td>Relógio em cinco estilos, calendário, clima, música, tarefas, contagem regressiva e mais</td></tr>
+  <tr><td><b>Área limpa</b></td><td>Esconda os ícones ou a barra do Windows quando quiser</td></tr>
+  <tr><td><b>Detalhes</b></td><td>Um wallpaper por monitor, cursores, melhoria de imagem, troca automática e pausa em jogos</td></tr>
+</table>
 
 ## Como instalar
 
