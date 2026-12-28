@@ -6,7 +6,7 @@ export function createExplore({ h, icon, call, toast, apply, getState }) {
   const busy = new Set();
   let cats = [], qt;
 
-  const chips = h('div', { class: 'bar cats' });
+  const chips = h('div', { class: 'cats' });
   const grid = h('div', { class: 'grid web' });
   const more = h('div', { class: 'more' });
   const search = h('input', { type: 'search', placeholder: 'Buscar: lua, carro, gato, anime…', 'aria-label': 'Buscar wallpapers na internet', oninput: (e) => { ex.q = e.target.value.trim(); clearTimeout(qt); qt = setTimeout(reload, 700); } });
@@ -16,7 +16,11 @@ export function createExplore({ h, icon, call, toast, apply, getState }) {
     chips, grid, more,
     h('p', { class: 'credit' }, 'Imagens do Wallhaven, enviadas pela comunidade. Use no seu computador; os direitos são de quem criou.'));
 
-  const drawChips = () => chips.replaceChildren(...cats.map((c) => h('button', { class: 'chip', 'aria-pressed': String(!ex.q && c.id === ex.cat), onclick: () => { ex.cat = c.id; ex.q = ''; search.value = ''; reload(); } }, c.name)));
+  const chip = (c) => h('button', { class: 'chip', 'aria-pressed': String(!ex.q && c.id === ex.cat), onclick: () => { ex.cat = c.id; ex.q = ''; search.value = ''; reload(); } }, c.name);
+  const drawChips = () => chips.replaceChildren(
+    h('div', { class: 'bar' }, cats.filter((c) => !c.serie).map(chip)),
+    h('small', {}, 'Filmes e séries'),
+    h('div', { class: 'bar' }, cats.filter((c) => c.serie).map(chip)));
 
   function drawMore() {
     const retry = h('button', { class: 'btn', onclick: () => load() }, ex.error ? 'Tentar de novo' : 'Carregar mais');
