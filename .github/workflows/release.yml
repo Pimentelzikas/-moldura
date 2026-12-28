@@ -1,0 +1,68 @@
+name: Publicar versão
+
+# Toda mudança que chega na main vira um instalador novo. O app instalado acha sozinho e se atualiza.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  instalador:
+    runs-on: ubuntu-latest
+    env:
+      # Opcional: publicar num repositório público separado, deixando o código privado.
+      RELEASES_REPO: ${{ vars.RELEASES_REPO || github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar ferramentas
+        run: |
+          npm ci
+          sudo apt-get update
+          sudo apt-get install -y nsis
+      - name: Testes
+        run: npm test
+      - name: Número da versão
+        run: |
+          VERSION="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')").${GITHUB_RUN_NUMBER}"
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          # o app procura atualizações no mesmo lugar onde a versão é publicada
+          npm pkg set moldura.updates="$RELEASES_REPO"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Baixar o Electron e o koffi para Windows
+        run: |
+          E="v$(node -p "require('./node_modules/electron/package.json').version")"
+          K="$(node -p "require('./node_modules/koffi/package.json').version")"
+          ZIP="electron-$E-win32-x64.zip"
+          mkdir -p "$RUNNER_TEMP/dl" "$RUNNER_TEMP/electron" "$RUNNER_TEMP/koffi"
+          cd "$RUNNER_TEMP/dl"
+          curl -fsSLO "https://github.com/electron/electron/releases/download/$E/$ZIP"
+          curl -fsSL -o SHASUMS256.txt "https://github.com/electron/electron/releases/download/$E/SHASUMS256.txt"
+          grep -F "*$ZIP" SHASUMS256.txt | sha256sum -c -
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/electron"
+          npm pack "@koromix/koffi-win32-x64@$K"
+          tar -xzf koromix-koffi-win32-x64-*.tgz -C "$RUNNER_TEMP/koffi"
+      - name: Gerar o instalador
+        run: ./build.sh "$RUNNER_TEMP/electron" "$RUNNER_TEMP/koffi/package"
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+        run: |
+          TAG="v$VERSION"
+          if gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/Moldura-Setup.exe --repo "$RELEASES_REPO" --clobber
+          else
+            gh release create "$TAG" dist/Moldura-Setup.exe --repo "$RELEASES_REPO" --title "Moldura $VERSION" --latest \
+              --notes "Baixe o Moldura-Setup.exe. Quem já tem a 0.3 ou mais nova recebe sozinho."
+          fi

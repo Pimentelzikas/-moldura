@@ -1,6 +1,6 @@
 // Dock, menu de apps, cursores, melhoria por IA, música e importação do Wallpaper Engine.
 const { app, BrowserWindow, dialog, screen, shell, nativeImage, net, globalShortcut } = require('electron');
-const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
 const { spawn, execFile } = require('child_process');
 const win32 = require('./win32');
 const SRC = __dirname, SYS = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
@@ -58,60 +58,169 @@ module.exports = (ctx) => {
     menu?.hide();
   }
 
-  // ---- dock ----
+  // ---- dock e barra ----
   let dock = null, menu = null, hidden = false, music = { title: '', artist: '', playing: false };
-  const DH = 96;
+  let wins = [], winSig = '', stats = null, barWin = false;
+  const DH = 96, BH = 48;
+  const isBar = () => S().dock.mode === 'barra';
   const dockItems = async () => Promise.all(S().dock.pins.map(async (id) => { const a = await findApp(id); return a && { id, name: a.name, icon: await iconOf(a) }; })).then((l) => l.filter(Boolean));
-  const dockView = async () => ({ items: await dockItems(), style: S().dock.style, music });
+  async function windowItems() {
+    return Promise.all(wins.map(async (w) => ({ h: w.h, title: w.title, active: w.active, name: path.basename(w.exe || w.title, '.exe'), icon: w.exe ? await iconOf({ icon: w.exe }) : null })));
+  }
+  const dockView = async () => {
+    const d = S().dock;
+    return { mode: d.mode, pos: d.pos, style: d.style, show: d.show, items: await dockItems(), windows: isBar() && d.show.janelas ? await windowItems() : [], music, weather: ctx.weather(), stats };
+  };
   function placeDock() {
     if (!dock || dock.isDestroyed()) return;
-    const a = screen.getPrimaryDisplay().workArea, w = Math.min(a.width, 240 + S().dock.pins.length * 58 + (music.title ? 268 : 0));
-    dock.setBounds({ x: Math.round(a.x + (a.width - w) / 2), y: a.y + a.height - DH, width: w, height: DH });
+    const d = screen.getPrimaryDisplay();
+    if (isBar()) {
+      const top = S().dock.pos === 'cima';
+      let r = null;
+      if (win32.isWin) {
+        const b = screen.dipToScreenRect(null, d.bounds);
+        try { const p = win32.appbar(dock, S().dock.pos, { ...b, bar: Math.round(BH * d.scaleFactor) }); if (p) r = screen.screenToDipRect(null, p); } catch (e) { log('barra', e); }
+        barWin = !!r;
+      }
+      dock.setBounds(r || { x: d.bounds.x, y: top ? d.bounds.y : d.bounds.y + d.bounds.height - BH, width: d.bounds.width, height: BH });
+    } else {
+      const a = d.workArea, w = Math.min(a.width, 240 + S().dock.pins.length * 58 + (music.title ? 268 : 0));
+      const top = S().dock.pos === 'cima';
+      dock.setBounds({ x: Math.round(a.x + (a.width - w) / 2), y: top ? a.y : a.y + a.height - DH, width: w, height: DH });
+    }
   }
-  async function pushDock() { if (dock && !dock.isDestroyed()) { placeDock(); const v = await dockView(); if (dock && !dock.isDestroyed()) dock.webContents.send('dock', v); } }
-  const small = (file, o) => { const w = new BrowserWindow({ frame: false, transparent: true, resizable: false, skipTaskbar: true, show: false, hasShadow: false, maximizable: false, fullscreenable: false, webPreferences: { preload: path.join(SRC, 'preload-dock.js') }, ...o }); guard(w); w.loadURL('moldura://app/' + file); return w; };
+  async function pushDock(move = true) {
+    if (!dock || dock.isDestroyed()) return;
+    // Na barra, a posição só muda quando algo de layout muda (registrar de novo a cada música faria as janelas pularem).
+    if (move && !(isBar() && barWin)) placeDock();
+    const v = await dockView();
+    if (dock && !dock.isDestroyed()) dock.webContents.send('dock', v);
+  }
+  const small = (file, o) => { const w = new BrowserWindow({ frame: false, transparent: true, resizable: false, skipTaskbar: true, show: false, hasShadow: false, maximizable: false, fullscreenable: false, ...o, webPreferences: { preload: path.join(SRC, 'preload-dock.js') } }); guard(w); w.loadURL('moldura://app/' + file); return w; };
+  function closeDock() {
+    if (!dock) return;
+    globalShortcut.unregister('Control+Alt+Space');
+    try { if (barWin) win32.appbarRemove(dock); } catch (e) { log('barra', e); }
+    barWin = false; menu?.destroy(); if (!dock.isDestroyed()) dock.destroy(); dock = menu = null;
+  }
   function syncDock() {
-    if (S().dock.on && !dock) {
-      dock = small('dock.html', { width: 400, height: DH, focusable: false, alwaysOnTop: true });
-      dock.setAlwaysOnTop(true, 'pop-up-menu'); hidden = false;
-      dock.webContents.on('did-finish-load', async () => { await pushDock(); dock?.showInactive(); });
-      dock.on('closed', () => { dock = null; });
-      menu = small('menu.html', { width: 620, height: 560, alwaysOnTop: true });
-      menu.on('blur', () => menu?.hide()); menu.on('closed', () => { menu = null; });
-      globalShortcut.register('Control+Alt+Space', toggleMenu);
-    } else if (!S().dock.on && dock) { globalShortcut.unregister('Control+Alt+Space'); menu?.destroy(); dock.destroy(); dock = menu = null; }
-    else pushDock();
+    syncTaskbar(); // primeiro a barra do Windows, para a área livre já estar certa
+    if (!S().dock.on) return closeDock();
+    if (dock) return pushDock();
+    const w = dock = small('dock.html', { width: 400, height: isBar() ? BH : DH, minHeight: 1, focusable: false, alwaysOnTop: true, thickFrame: false, roundedCorners: !isBar() });
+    w.setAlwaysOnTop(true, 'pop-up-menu'); hidden = false;
+    w.webContents.on('did-finish-load', async () => { await pushDock(); if (!w.isDestroyed()) w.showInactive(); });
+    w.on('closed', () => { if (dock === w) { dock = null; barWin = false; } });
+    menu = small('menu.html', { width: 620, height: 560, alwaysOnTop: true });
+    const m = menu;
+    m.on('blur', () => !m.isDestroyed() && m.hide()); m.on('closed', () => { if (menu === m) menu = null; });
+    globalShortcut.register('Control+Alt+Space', toggleMenu);
   }
   function toggleMenu() {
-    if (!menu) return;
+    if (!menu || !dock) return;
     if (menu.isVisible()) return menu.hide();
-    const a = screen.getPrimaryDisplay().workArea;
-    menu.setPosition(Math.round(a.x + (a.width - 620) / 2), a.y + a.height - DH - 566);
+    const a = screen.getPrimaryDisplay().workArea, b = dock.getBounds(), top = S().dock.pos === 'cima';
+    const x = isBar() ? a.x + 8 : Math.round(a.x + (a.width - 620) / 2);
+    menu.setPosition(x, Math.round(top ? b.y + b.height + 6 : b.y - 566));
     menu.webContents.send('menu', S().dock.pins); menu.show(); menu.focus();
   }
-  // Some quando há janela maximizada ou jogo; volta ao encostar o mouse embaixo.
+  // Dock: some com janela maximizada ou jogo e volta ao encostar o mouse. Barra: só some em tela cheia.
   setInterval(() => {
     if (!dock || dock.isDestroyed()) return;
     let fg = null; try { fg = win32.foreground(); } catch {}
     const d = screen.getPrimaryDisplay(), b = win32.isWin ? screen.dipToScreenRect(null, d.bounds) : d.bounds;
-    const full = !!fg && fg.rect.left <= b.x && fg.rect.top <= b.y && fg.rect.right >= b.x + b.width && fg.rect.bottom >= b.y + b.height;
-    const cover = !!fg && (full || fg.zoomed), m = screen.getCursorScreenPoint(), r = dock.getBounds();
-    const near = !full && m.x >= r.x && m.x <= r.x + r.width && m.y >= (hidden ? r.y + r.height - 5 : r.y) && m.y <= r.y + r.height + 2;
-    const h = cover && !near;
+    const full = !!fg && !fg.zoomed && fg.rect.left <= b.x && fg.rect.top <= b.y && fg.rect.right >= b.x + b.width && fg.rect.bottom >= b.y + b.height;
+    let h;
+    if (isBar()) h = full;
+    else {
+      const m = screen.getCursorScreenPoint(), r = dock.getBounds(), top = S().dock.pos === 'cima';
+      const edge = hidden ? (top ? m.y <= r.y + 5 : m.y >= r.y + r.height - 5) : m.y >= r.y - 2;
+      const near = !full && m.x >= r.x && m.x <= r.x + r.width && edge && m.y <= r.y + r.height + 2;
+      h = !!fg && (full || fg.zoomed) && !near;
+    }
     if (h !== hidden) { hidden = h; h ? dock.hide() : dock.showInactive(); }
+    if (h && menu?.isVisible()) menu.hide();
   }, 300);
+  // Janelas abertas, uso do PC e barra do Windows escondida: uma vez por segundo.
+  let beat = 0, prevCpu = null;
+  setInterval(() => {
+    if (S().dock.on && S().dock.hideBar) try { win32.setTaskbarVisible(false); } catch {}
+    if (!dock || dock.isDestroyed() || hidden || !isBar()) return;
+    let changedNow = false;
+    if (S().dock.show.janelas) {
+      try {
+        const own = new Set(BrowserWindow.getAllWindows().filter((w) => w !== ctx.ui() && !w.isDestroyed() && win32.isWin).map((w) => String(win32.handleOf(w))));
+        const now = win32.openWindows(own);
+        // mantém a ordem estável: quem já estava continua no mesmo lugar
+        const by = new Map(now.map((w) => [w.h, w]));
+        const next = [...wins.filter((w) => by.has(w.h)).map((w) => by.get(w.h)), ...now.filter((w) => !wins.some((o) => o.h === w.h))];
+        const sig = JSON.stringify(next);
+        wins = next; if (sig !== winSig) { winSig = sig; changedNow = true; }
+      } catch (e) { log('janelas', e); }
+    }
+    if (S().dock.show.sistema && beat++ % 3 === 0) {
+      const cpu = os.cpus().reduce((a, c) => { const tot = Object.values(c.times).reduce((x, y) => x + y, 0); return { idle: a.idle + c.times.idle, tot: a.tot + tot }; }, { idle: 0, tot: 0 });
+      const use = prevCpu && cpu.tot > prevCpu.tot ? 1 - (cpu.idle - prevCpu.idle) / (cpu.tot - prevCpu.tot) : 0;
+      prevCpu = cpu; stats = { cpu: use, ram: 1 - os.freemem() / os.totalmem() }; changedNow = true;
+    }
+    if (changedNow) pushDock(false);
+  }, 1000);
+
+  // ---- barra do Windows e ícones da área de trabalho ----
+  // Enquanto a barra do Windows estiver escondida existe um arquivo-marca. Se a Moldura fechar
+  // à força ou travar, o vigia (restore-bar.ps1) vê a marca e devolve a barra.
+  const barMark = path.join(app.getPath('userData'), 'barra-escondida');
+  let guarded = false;
+  function guardBar(autoHide) {
+    fs.writeFileSync(barMark, autoHide ? '1' : '0');
+    if (guarded) return;
+    guarded = true;
+    // Um PowerShell abre o vigia por fora: processo filho direto morre junto com o app.
+    const q = (t) => "'" + String(t).replaceAll("'", "''") + "'";
+    const args = `-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${path.join(SRC, 'restore-bar.ps1')}" -ParentId ${process.pid} -Mark "${barMark}"`;
+    const p = spawn(PS, ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -WindowStyle Hidden -FilePath ${q(PS)} -ArgumentList ${q(args)}`], { windowsHide: true, stdio: 'ignore' });
+    p.on('error', (e) => { guarded = false; log('barra', e); });
+  }
+  function syncTaskbar() {
+    if (!win32.isWin) return;
+    const d = S().desktop, want = S().dock.on && S().dock.hideBar;
+    try {
+      if (want) {
+        if (!d.barHidden) { d.prevAutoHide = win32.getAutoHide(); d.barHidden = true; ctx.flush(); }
+        guardBar(d.prevAutoHide);
+        win32.setAutoHide(true); win32.setTaskbarVisible(false);
+      } else if (d.barHidden) { showTaskbar(); d.barHidden = false; }
+    } catch (e) { log('barra', e); }
+  }
+  function showTaskbar() { win32.setAutoHide(!!S().desktop.prevAutoHide); win32.setTaskbarVisible(true); fs.rmSync(barMark, { force: true }); }
+  function syncIcons() {
+    if (!win32.isWin) return;
+    const d = S().desktop;
+    try {
+      if (d.hideIcons) { if (win32.setDesktopIcons(false)) d.iconsByUs = true; }
+      else if (d.iconsByUs) { win32.setDesktopIcons(true); d.iconsByUs = false; }
+    } catch (e) { log('ícones', e); }
+  }
+  // Ao sair, o Windows volta ao normal.
+  app.on('will-quit', () => {
+    try {
+      if (dock && barWin) win32.appbarRemove(dock);
+      if (S().desktop.barHidden) showTaskbar();
+      if (S().desktop.iconsByUs) win32.setDesktopIcons(true);
+    } catch (e) { log('sair', e); }
+  });
 
   // ---- música (sessão de mídia do Windows) ----
   let mp = null;
   function syncMusic() {
-    const need = win32.isWin && (S().dock.on || Object.values(S().widgets).flat().some((w) => w.type === 'musica'));
+    const need = win32.isWin && ((S().dock.on && (S().dock.mode !== 'barra' || S().dock.show.musica)) || Object.values(S().widgets).flat().some((w) => w.type === 'musica'));
     if (!need && mp) { mp.kill(); mp = null; }
     if (!need || mp) return;
     const me = mp = spawn(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(SRC, 'media.ps1'), '-ParentId', String(process.pid)], { windowsHide: true });
     let buf = '';
     me.stdout.on('data', (d) => {
       buf += d; const l = buf.split(/\r?\n/); buf = l.pop();
-      for (const x of l) if (x.trim()) try { music = JSON.parse(Buffer.from(x.trim(), 'base64').toString('utf8')); ctx.onMusic(music); pushDock(); } catch {}
+      for (const x of l) if (x.trim()) try { music = JSON.parse(Buffer.from(x.trim(), 'base64').toString('utf8')); ctx.onMusic(music); pushDock(true); } catch {}
     });
     me.stderr.once('data', (d) => log('música', String(d).slice(0, 600)));
     me.on('error', (e) => log('música', e));
@@ -206,7 +315,20 @@ module.exports = (ctx) => {
 
   const dockPins = (l) => { S().dock.pins = l.slice(0, 16); changed(); pushDock(); };
   const API = {
-    dockSet: (p) => { const d = S().dock; if ('on' in p) d.on = !!p.on; if (['vidro', 'solido', 'limpo'].includes(p.style)) d.style = p.style; changed(); syncDock(); syncMusic(); },
+    dockSet: (p) => {
+      const d = S().dock, before = d.mode + d.pos;
+      if ('on' in p) d.on = !!p.on;
+      if ('hideBar' in p) d.hideBar = !!p.hideBar;
+      if (['vidro', 'solido', 'limpo', 'claro'].includes(p.style)) d.style = p.style;
+      if (['dock', 'barra'].includes(p.mode)) d.mode = p.mode;
+      if (['baixo', 'cima'].includes(p.pos)) d.pos = p.pos;
+      if (p.show) for (const k of Object.keys(d.show)) if (k in p.show) d.show[k] = !!p.show[k];
+      if (before !== d.mode + d.pos) closeDock(); // muda de formato: abre a janela de novo
+      changed(); syncDock(); syncMusic();
+    },
+    desktopSet: (p) => { if ('hideIcons' in p) S().desktop.hideIcons = !!p.hideIcons; changed(); syncIcons(); },
+    taskbar: () => win32.taskbarTweaks(),
+    taskbarSet: (k, v) => { if (['align', 'taskview', 'search', 'autohide'].includes(k)) win32.setTaskbarTweak(k, +v); return win32.taskbarTweaks(); },
     apps: async () => (await listApps()).map(({ id, name }) => ({ id, name })),
     icon: async (id) => iconOf(await findApp(String(id))),
     dockItems,
@@ -220,12 +342,12 @@ module.exports = (ctx) => {
     engineImport: (ns) => { const l = engineList().items.filter((x) => ns.includes(x.n)); let k = 0; for (const x of l) try { addFile(x.file, x.title); k++; } catch (e) { log('wallpaper engine', e); } return k; },
   };
   const DOCK_API = {
-    open: openApp, menu: toggleMenu, media: (k) => win32.mediaKey(k), moldura: () => ctx.openUI(), shuffle: () => ctx.shuffle(), hide: () => menu?.hide(), apps: API.apps, icon: API.icon,
+    open: openApp, menu: toggleMenu, media: (k) => win32.mediaKey(k), activate: (h) => { if (wins.some((w) => w.h === String(h))) win32.activate(String(h)); }, moldura: () => ctx.openUI(), shuffle: () => ctx.shuffle(), hide: () => menu?.hide(), apps: API.apps, icon: API.icon,
     power: (k) => { const a = { bloquear: ['rundll32.exe', ['user32.dll,LockWorkStation']], reiniciar: ['shutdown.exe', ['/r', '/t', '0']], desligar: ['shutdown.exe', ['/s', '/t', '0']] }[k]; if (a && win32.isWin) run(path.join(SYS, a[0]), a[1]).catch((e) => log('energia', e)); },
   };
   const owns = (wc) => [dock, menu].some((w) => w && !w.isDestroyed() && w.webContents === wc);
-  screen.on('display-metrics-changed', placeDock);
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => setTimeout(() => { barWin = false; if (dock && !dock.isDestroyed()) { try { win32.appbarRemove(dock); } catch {} placeDock(); pushDock(false); } }, 1200));
   app.on('will-quit', () => { mp?.kill(); globalShortcut.unregisterAll(); });
-  syncDock(); syncMusic();
-  return { API, DOCK_API, owns, syncMusic, music: () => music };
+  syncDock(); syncMusic(); syncIcons();
+  return { API, DOCK_API, owns, syncMusic, music: () => music, refreshDock: () => pushDock(false) };
 };
