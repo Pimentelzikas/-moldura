@@ -234,6 +234,21 @@ function openWindows(skip) { // skip = janelas da própria Moldura que não entr
   }, 0);
   return out;
 }
+// Programas abertos sem nenhuma janela à vista (os que ficam "perto do relógio").
+function backgroundApps(shown) { // shown = caminhos dos apps que já aparecem na barra, em minúsculas
+  if (!isWin) return [];
+  const found = new Map(), system = (process.env.SystemRoot || 'C:\\Windows').toLowerCase() + '\\';
+  api.EnumWindows((h) => {
+    try {
+      const pid = [0];
+      api.GetWindowThreadProcessId(h, pid);
+      const exe = exeOf(pid[0]), key = exe.toLowerCase();
+      if (exe && pid[0] !== process.pid && !key.startsWith(system) && !shown.has(key)) found.set(key, exe);
+    } catch {}
+    return 1;
+  }, 0);
+  return [...found.values()];
+}
 // Apps da Microsoft Store aparecem como "ApplicationFrameHost": o programa de verdade é uma janela filha.
 function hostedExe(h) {
   if (!isWin) return '';
@@ -246,15 +261,6 @@ function hostedExe(h) {
   }, 0);
   return found;
 }
-// Atalhos do próprio Windows, para quem escondeu a barra não perder Wi-Fi, som e notificações.
-const PANELS = { controles: 0x41, avisos: 0x4e }; // Win+A e Win+N
-function systemPanel(k) {
-  if (!isWin || !PANELS[k]) return;
-  // Win+N só existe no Windows 11; no 10 a central de ações é Win+A.
-  const vk = k === 'avisos' && +os.release().split('.')[2] < 22000 ? PANELS.controles : PANELS[k];
-  api.keybd_event(0x5b, 0, 1, 0); api.keybd_event(vk, 0, 0, 0); api.keybd_event(vk, 0, 2, 0); api.keybd_event(0x5b, 0, 3, 0);
-}
-
 function activate(h) {
   if (!isWin) return;
   const w = BigInt(h);
@@ -309,4 +315,4 @@ function setTaskbarTweak(k, v) {
   api.BroadcastSetting(0xffff, 0x1a, 0, 'TraySettings', 2, 500, [0]); // avisa o Explorer
 }
 
-module.exports = { hostedExe, systemPanel, taskbars, getAutoHide, setAutoHide, setTaskbarVisible, appbar, appbarRemove, openWindows, activate, iconsVisible, setDesktopIcons, taskbarTweaks, setTaskbarTweak, handleOf, readCursors, writeCursors, steamPath, mediaKey, isWin, attach, isAttached, foreground, restoreDesktop };
+module.exports = { backgroundApps, hostedExe, taskbars, getAutoHide, setAutoHide, setTaskbarVisible, appbar, appbarRemove, openWindows, activate, iconsVisible, setDesktopIcons, taskbarTweaks, setTaskbarTweak, handleOf, readCursors, writeCursors, steamPath, mediaKey, isWin, attach, isAttached, foreground, restoreDesktop };

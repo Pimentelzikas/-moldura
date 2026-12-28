@@ -3,7 +3,7 @@ const box = document.getElementById('d');
 const P = {
   apps: 'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z', dado: 'M4 7h3c5 0 5 10 10 10h3M17 4l3 3-3 3M17 14l3 3-3 3M4 17h3c1.5 0 2.5-.9 3.3-2.1M13.7 9.1C14.5 7.9 15.5 7 17 7h3',
   prev: 'M18 6v12l-9-6zM6 6v12', next: 'M6 6v12l9-6zM18 6v12', play: 'M8 5v14l11-7z', pause: 'M8 5v14M16 5v14',
-  vol: 'M5 10v4h3l5 4V6L8 10zM17 9a4 4 0 0 1 0 6', ajustes: 'M5 8h9M18 8h1M5 16h1M10 16h9M16 6v4M8 14v4', nota: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+  vol: 'M5 10v4h3l5 4V6L8 10zM17 9a4 4 0 0 1 0 6', fundo: 'M6 15l6-6 6 6', nota: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
 };
 const svg = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', P[d]); s.append(p); return s; };
 const div = (c, ...kids) => { const e = document.createElement('div'); e.className = c; e.append(...kids.filter((k) => k != null && k !== false)); return e; };
@@ -56,12 +56,12 @@ function bar(v) {
   date = show.data ? div('dt', day()) : null;
   let vol = null;
   if (show.volume) {
-    vol = btn('k', 'Volume: role a roda do mouse, clique para silenciar', () => dock.call('media', 'mudo'), svg('vol'));
+    vol = btn('k', 'Som, Wi-Fi e bateria (role a roda para o volume)', () => dock.call('pop', 'som'), svg('vol'));
     vol.onwheel = (e) => dock.call('media', e.deltaY < 0 ? 'mais' : 'menos');
   }
   const right = div('z right', show.musica && media(v),
-    div('tray', vol, btn('k', 'Wi-Fi, som e bateria do Windows', () => dock.call('panel', 'controles'), svg('ajustes'))),
-    btn('when', 'Calendário e notificações', () => dock.call('panel', 'avisos'), clock, date || ''));
+    div('tray', btn('k', 'Apps em segundo plano', () => dock.call('pop', 'fundo'), svg('fundo')), vol),
+    btn('when', 'Calendário e notificações', () => dock.call('pop', 'data'), clock, date || ''));
   return [left, mid, right];
 }
 

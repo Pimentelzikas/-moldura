@@ -7,6 +7,7 @@ export function groupApps(pins, windows) {
     const k = key(w);
     let g = k ? byKey.get(k) : null;
     if (!g) { g = { name: w.name, icon: w.icon, key: k, wins: [] }; out.push(g); if (k) byKey.set(k, g); }
+    g.icon ||= w.icon;
     g.wins.push(w);
   }
   return out;
