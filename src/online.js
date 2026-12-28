@@ -14,6 +14,7 @@ const CATS = [
   { id: 'samurai', name: 'Samurai', q: 'samurai' },
   { id: 'aranha', name: 'Homem-Aranha', q: 'spider-man' },
   { id: 'coringa', name: 'Coringa', q: 'joker' },
+  { id: 'scarface', name: 'Scarface', q: 'scarface' },
   { id: 'carros', name: 'Carros', q: 'car night' },
   { id: 'neymar', name: 'Neymar', q: 'neymar' },
   { id: 'messi', name: 'Messi', q: 'lionel messi' },
