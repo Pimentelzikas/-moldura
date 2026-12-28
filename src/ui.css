@@ -64,11 +64,15 @@ dialog{border:0;background:var(--lift);color:var(--ink);padding:24px;width:380px
 .more{display:flex;justify-content:center;align-items:center;gap:14px;min-height:80px;color:var(--soft)}
 .credit{color:var(--soft);font-size:12px;text-align:center;margin:0}
 /* Minha tela: presets, cores, opções */
-.presets{margin-top:28px}.presets .head{margin-bottom:12px}
-.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:18px}
+.presets{margin-top:16px}.presets .head{margin-bottom:10px;gap:12px}.presets .head .chips .chip{padding:5px 11px;font-size:13px}
+/* a prévia encolhe o suficiente para a faixa de presets caber junto na janela */
+.setup .frame{max-width:max(440px,calc((100vh - 390px) * var(--ar,1.78)));margin-inline:auto}
+.pstrip{display:flex;gap:14px;overflow-x:auto;padding:4px 3px 12px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.pstrip .preset{flex:0 0 172px}
 .preset button:first-child{display:block;width:100%;padding:0;border-radius:8px;overflow:hidden;box-shadow:var(--sh);transition:transform .18s}.preset button:first-child:hover{transform:translateY(-3px)}
+.preset.on button:first-child{outline:2px solid var(--ac);outline-offset:1px}
 .mini{position:relative;aspect-ratio:16/9;background:#17181c;overflow:hidden}.mini>img,.mini>canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.mini .vazio.stage{background:none;pointer-events:none}.preset .lab{margin-top:8px}.preset .lab b{flex:1;font-size:13px}.preset .lk{font-size:12px}
+.mini .vazio.stage{background:none;pointer-events:none}.preset .lab{margin-top:6px;display:flex;gap:8px}.preset .lab b{flex:1;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.preset .lk{font-size:12px}
 .chips{display:flex;flex-wrap:wrap;gap:3px}.panel .chips .chip{padding:4px 9px;font-size:13px}
 .cores{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}.cor{width:22px;height:22px;padding:0;border-radius:50%;border:1px solid var(--line)}.cor.auto{background:linear-gradient(135deg,#fff 50%,#17181c 50%)}.cor[aria-pressed=true]{outline:2px solid var(--ac);outline-offset:2px}
 .cores input[type=color]{width:30px;height:26px;padding:0;border:0;background:none;cursor:pointer}

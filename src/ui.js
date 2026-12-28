@@ -1,10 +1,12 @@
 import { SCENES, CATS, Painter, scene } from './scenes.js';
 import { Stage, filterCss } from './stage.js';
-import { PRESETS } from './presets.js';
+import { PRESETS, PRESET_CATS } from './presets.js';
 import { createExplore } from './explore.js';
 const $ = (s, r = document) => r.querySelector(s);
 const call = (...a) => moldura.call(...a);
 let S, view = 'explorar', cat = 'Tudo', q = '', mon = null, sel = null, stage = null, drag = null, explore = null, minis = [];
+let presetCat = 'todos', presetScroll = 0;
+const applied = {};
 
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag);
@@ -121,12 +123,15 @@ const putFx = (k, fx) => { (S.monitors[k] ||= { wp: null, pos: null }).fx = fx; 
 let undo = null;
 
 const withIds = (list) => list.map((w) => ({ a: 'centro', f: 'padrao', v: 'digital', tone: 'claro', plate: false, text: '', ...w, id: crypto.randomUUID() }));
-function applyPreset(d, p) {
+// textos que vieram de um preset não contam como "coisa que você escreveu"
+const sig = (w) => `${w.type}|${w.text || ''}|${w.d || ''}`;
+const EXEMPLOS = new Set(PRESETS.flatMap((p) => p.widgets.map(sig)));
+function applyPreset(d, p, own) {
   undo = { key: d.key, widgets: S.widgets[d.key] || [], fx: S.monitors[d.key]?.fx || null };
-  // mantém o que você já escreveu nas tarefas, na frase, na contagem...
-  const mine = new Map((S.widgets[d.key] || []).filter((w) => w.text || w.d).map((w) => [w.type, w]));
-  const list = withIds(p.widgets).map((w) => (mine.has(w.type) ? { ...w, text: mine.get(w.type).text, d: mine.get(w.type).d } : w));
-  sel = null; putWidgets(d.key, list); putFx(d.key, { ...FX0, ...p.fx }); render();
+  // mantém o que você escreveu nas tarefas, na frase, na contagem... (o seu preset salvo volta exatamente como era)
+  const mine = new Map(own ? [] : (S.widgets[d.key] || []).filter((w) => (w.text || w.d) && !EXEMPLOS.has(sig(w))).map((w) => [w.type, w]));
+  const list = withIds(p.widgets).map((w) => (mine.has(w.type) ? { ...w, text: mine.get(w.type).text || w.text, d: mine.get(w.type).d || w.d } : w));
+  sel = null; applied[d.key] = p.id; putWidgets(d.key, list); putFx(d.key, { ...FX0, ...p.fx }); render();
   if (list.some((w) => w.type === 'clima') && !S.settings.city) toast('Escolha a sua cidade em Ajustes para o clima aparecer.');
 }
 const SAMPLE = { weather: { city: 'sua cidade', temp: 24, code: 1, max: 28, min: 18 }, music: { title: 'Sua música', artist: 'Artista', playing: true } };
@@ -138,9 +143,29 @@ function presetCard(d, p, own) {
   const st = new Stage(layer, { preview: true });
   st.set({ wp: null, fx: p.fx ? { ...p.fx, efeito: '' } : null, widgets: withIds(p.widgets), ...SAMPLE, settings: { fps: 4, quality: 0.5, volume: 0 } });
   minis.push(st);
-  return h('article', { class: 'preset' },
-    h('button', { 'aria-label': `Usar o preset ${p.name}`, onclick: () => applyPreset(d, p) }, box),
+  return h('article', { class: 'preset' + (applied[d.key] === p.id ? ' on' : '') },
+    h('button', { 'aria-label': `Usar o preset ${p.name}`, onclick: () => applyPreset(d, p, own) }, box),
     h('div', { class: 'lab' }, h('b', {}, p.name), own && h('button', { class: 'lk', onclick: () => call('presetRemove', p.id) }, 'Apagar')));
+}
+
+// faixa de presets logo abaixo da prévia, para clicar e ver o resultado na hora
+function presetStrip(d) {
+  const cats = [...PRESET_CATS, ...(S.presets.length ? [['meus', 'Meus']] : [])];
+  if (!cats.some(([c]) => c === presetCat)) presetCat = 'todos';
+  const show = (list, own) => list.map((p) => presetCard(d, p, own));
+  const strip = h('div', { class: 'pstrip', onscroll: (e) => { presetScroll = e.target.scrollLeft; } },
+    ...(['todos', 'meus'].includes(presetCat) ? show(S.presets, true) : []),
+    ...show(PRESETS.filter((p) => presetCat === 'todos' || p.cat === presetCat), false));
+  // a roda do mouse anda para o lado
+  strip.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); strip.scrollLeft += e.deltaY; } }, { passive: false });
+  requestAnimationFrame(() => { strip.scrollLeft = presetScroll; });
+  return h('div', { class: 'presets' },
+    h('div', { class: 'head' }, h('h3', {}, 'Presets'),
+      h('div', { class: 'chips' }, cats.map(([c, l]) => h('button', { class: 'chip', 'aria-pressed': String(presetCat === c), onclick: () => { presetCat = c; presetScroll = 0; render(); } }, l))),
+      h('span', { class: 'sp' }),
+      undo?.key === d.key && h('button', { class: 'lk', onclick: () => { const u = undo; undo = null; sel = null; delete applied[u.key]; putWidgets(u.key, u.widgets); putFx(u.key, u.fx || { ...FX0 }); render(); } }, 'Desfazer'),
+      h('button', { class: 'btn', onclick: () => { const inp = h('input', { type: 'text', maxlength: 30, placeholder: 'Nome do preset', style: 'width:100%;margin-top:10px' }); ask('Salvar como preset', inp, [h('button', { class: 'btn pri', onclick: async () => { closeDlg(); toast(await call('presetSave', d.key, inp.value) ? 'Preset salvo.' : 'Coloque um widget ou um filtro antes de salvar.'); } }, 'Salvar'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancelar')]); } }, 'Salvar o meu')),
+    strip);
 }
 
 function widgetPanel(d, list, w, upd) {
@@ -170,7 +195,7 @@ function widgetPanel(d, list, w, upd) {
 function setup() {
   const d = curMon(); mon = d.key;
   const m = S.monitors[d.key], list = S.widgets[d.key] || [], w = list.find((x) => x.id === sel);
-  const box = h('div'), fr = h('div', { class: 'frame' + (m?.wp ? ' pan' : ''), style: `aspect-ratio:${d.bounds.width}/${d.bounds.height}` }, box);
+  const box = h('div'), fr = h('div', { class: 'frame' + (m?.wp ? ' pan' : ''), style: `aspect-ratio:${d.bounds.width}/${d.bounds.height};--ar:${d.bounds.width / d.bounds.height}` }, box);
   stage = new Stage(box, { preview: true }); stage.set(viewOf(d.key)); stage.pause(S.paused); mark();
   fr.addEventListener('pointerdown', (e) => {
     const g = e.target.closest('.wg'), r = fr.getBoundingClientRect();
@@ -212,11 +237,7 @@ function setup() {
       h('p', {}, 'Deixa só o wallpaper e os widgets. Os arquivos continuam lá e voltam quando você desligar.')),
     m?.wp && h('section', {}, h('button', { class: 'btn', onclick: () => { call('apply', null, d.key); toast('Seu papel de parede do Windows voltou.'); } }, 'Voltar ao papel de parede do Windows')));
 
-  const presets = m?.wp && h('div', { class: 'presets' },
-    h('div', { class: 'head' }, h('h3', {}, 'Presets'), h('span', { class: 'sp' }),
-      undo?.key === d.key && h('button', { class: 'lk', onclick: () => { const u = undo; undo = null; sel = null; putWidgets(u.key, u.widgets); putFx(u.key, u.fx || { ...FX0 }); render(); } }, 'Desfazer'),
-      h('button', { class: 'btn', onclick: () => { const inp = h('input', { type: 'text', maxlength: 30, placeholder: 'Nome do preset', style: 'width:100%;margin-top:10px' }); ask('Salvar como preset', inp, [h('button', { class: 'btn pri', onclick: async () => { closeDlg(); toast(await call('presetSave', d.key, inp.value) ? 'Preset salvo.' : 'Coloque um widget ou um filtro antes de salvar.'); } }, 'Salvar'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancelar')]); } }, 'Salvar o meu')),
-    h('div', { class: 'pgrid' }, ...S.presets.map((p) => presetCard(d, p, true)), ...PRESETS.map((p) => presetCard(d, p, false))));
+  const presets = m?.wp && presetStrip(d);
 
   return [h('h2', {}, 'Minha tela'), h('div', { class: 'setup' }, h('div', {}, fr,
     S.displays.length > 1 && h('div', { class: 'mons' }, S.displays.map((x) => h('button', { class: 'chip', 'aria-pressed': String(x.key === d.key), onclick: () => { mon = x.key; sel = null; render(); } }, `Tela ${x.n}${x.primary ? ' (principal)' : ''}`))),
