@@ -299,6 +299,7 @@ const API = {
   webPage: (id) => { if (/^[a-z0-9]{4,8}$/i.test(String(id))) shell.openExternal('https://wallhaven.cc/w/' + id); },
   updateCheck: () => updater?.check(true),
   updateInstall: () => updater?.install(true),
+  updatePage: () => shell.openExternal(`https://github.com/${PKG.moldura?.updates}/releases/latest`),
   settings: (p) => {
     const s = state.settings, d = DEFAULTS.settings;
     for (const k of Object.keys(d)) if (k in p && k !== 'city') {
@@ -426,6 +427,7 @@ function startUpdater() {
   const check = () => { if (state.settings.autoUpdate) updater.check(); };
   setTimeout(check, 20000);
   setInterval(check, 3 * 3600000);
+  setInterval(() => { if (updater.status().state === 'erro') check(); }, 20 * 60000); // deu erro: tenta antes das 3 horas
   setInterval(() => updater.maybeInstall(), 60000);
 }
 

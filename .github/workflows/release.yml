@@ -60,9 +60,11 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
         run: |
           TAG="v$VERSION"
+          # o app lê este arquivo para saber a versão e conferir o instalador
+          node -e "const fs=require('fs'),b=fs.readFileSync('dist/Moldura-Setup.exe');fs.writeFileSync('dist/latest.json',JSON.stringify({version:process.env.VERSION,sha256:require('crypto').createHash('sha256').update(b).digest('hex'),size:b.length}))"
           if gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Moldura-Setup.exe --repo "$RELEASES_REPO" --clobber
+            gh release upload "$TAG" dist/Moldura-Setup.exe dist/latest.json --repo "$RELEASES_REPO" --clobber
           else
-            gh release create "$TAG" dist/Moldura-Setup.exe --repo "$RELEASES_REPO" --title "Moldura $VERSION" --latest \
+            gh release create "$TAG" dist/Moldura-Setup.exe dist/latest.json --repo "$RELEASES_REPO" --title "Moldura $VERSION" --latest \
               --notes "Baixe o Moldura-Setup.exe. Quem já tem a 0.3 ou mais nova recebe sozinho."
           fi
