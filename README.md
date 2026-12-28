@@ -14,7 +14,7 @@ App para deixar a área de trabalho do Windows com a sua cara: wallpapers, widge
 - **Atualização automática**
 
 ## Atualização automática
-Cada mudança que chega na `main` vira um instalador novo em Releases (`.github/workflows/release.yml`). O app instalado confere de tempos em tempos, baixa, verifica o SHA-256 e instala em silêncio quando a janela está fechada e o PC parado. Também dá para pedir em Ajustes.
+Cada mudança que chega na `main` vira um instalador novo em Releases (`.github/workflows/release.yml`), junto com um `latest.json` (versão e SHA-256). O app instalado lê esse arquivo de tempos em tempos, baixa, confere o SHA-256 e instala em silêncio quando a janela está fechada e o PC parado. Também dá para pedir em Ajustes.
 
 Para o app conseguir baixar, **as versões precisam ser públicas**. Duas formas:
 1. deixar este repositório público; ou

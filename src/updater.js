@@ -16,27 +16,27 @@ module.exports = ({ version, repo, dir, fetch, run, quit, log, onStatus, auto, c
   let ready = null, busy = false;
   const set = (p) => { status = { ...status, ...p }; onStatus(status); };
 
-  async function get(url, ms, accept) {
-    const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': 'Moldura', Accept: accept || 'application/vnd.github+json' } });
+  async function get(url, ms) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': 'Moldura' }, cache: 'no-store' });
     if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
     return r;
   }
 
   const hashOf = (file) => { try { return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'); } catch { return ''; } };
 
-  async function download(asset, sha, ver) {
+  async function download(url, size, sha, ver) {
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `Moldura-Setup-${ver}.exe`), part = file + '.baixando';
     if (hashOf(file) === sha) return file; // já tinha baixado antes de o app fechar
     for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f), { force: true, recursive: true });
-    const r = await get(asset.browser_download_url, 20 * 60000, 'application/octet-stream');
+    const r = await get(url, 20 * 60000);
     const hash = crypto.createHash('sha256'), out = fs.openSync(part, 'w');
     let got = 0, shown = 0;
     try {
       for await (const chunk of r.body) {
         const b = Buffer.from(chunk);
         hash.update(b); fs.writeSync(out, b); got += b.length;
-        const pct = asset.size ? Math.floor((got / asset.size) * 100) : 0;
+        const pct = size ? Math.floor((got / size) * 100) : 0;
         if (pct >= shown + 5) { shown = pct; set({ progress: Math.min(100, pct) }); }
       }
     } finally { fs.closeSync(out); }
@@ -51,23 +51,23 @@ module.exports = ({ version, repo, dir, fetch, run, quit, log, onStatus, auto, c
     busy = true;
     try {
       if (!ready) set({ state: 'procurando', progress: 0 });
-      const rel = await (await get(`https://api.github.com/repos/${repo}/releases/latest`, 20000)).json();
-      const ver = String(rel.tag_name || '').replace(/^v/, '');
+      // latest.json vai junto em cada versão. São downloads comuns, sem o limite de consultas da API do GitHub.
+      const base = `https://github.com/${repo}/releases`;
+      const info = await (await get(`${base}/latest/download/latest.json`, 20000)).json();
+      const ver = String(info.version || '');
       if (!newer(ver, version)) { ready = null; set({ state: 'atual', version: null }); return status; }
       if (ready?.version !== ver) {
-        const asset = (rel.assets || []).find((a) => a.name === SETUP);
-        if (!asset || !String(asset.browser_download_url).startsWith('https://github.com/')) throw new Error('a versão nova não tem instalador');
-        const sha = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest || '')?.[1]?.toLowerCase();
+        const sha = /^[0-9a-f]{64}$/i.exec(info.sha256 || '')?.[0]?.toLowerCase();
         if (!sha) throw new Error('a versão nova veio sem verificação de segurança');
         ready = null;
         set({ state: 'baixando', version: ver, progress: 0 });
-        ready = { version: ver, file: await download(asset, sha, ver), sha };
+        ready = { version: ver, file: await download(`${base}/download/v${ver}/${SETUP}`, +info.size || 0, sha, ver), sha };
       }
       set({ state: 'pronta', version: ver, progress: 100 });
     } catch (e) {
       // 404 = ainda não há versão publicada, ou o repositório é privado.
       if (e.status === 404) set({ state: 'sem-versao', version: null });
-      else { log('atualização', e); if (!ready) set({ state: 'erro', version: null, msg: e.status === 403 ? 'O GitHub pediu para esperar um pouco.' : 'Não consegui verificar agora.' }); }
+      else { log('atualização', e); if (!ready) set({ state: 'erro', version: null, msg: [403, 429].includes(e.status) ? 'O GitHub pediu para esperar um pouco. Tento de novo mais tarde.' : `Não consegui verificar agora${e.status ? ` (erro ${e.status})` : ''}.` }); }
     } finally { busy = false; }
     if (!manual) maybeInstall();
     return status;
