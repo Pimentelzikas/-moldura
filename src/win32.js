@@ -17,6 +17,7 @@ if (isWin) {
     appbarSize: koffi.sizeof('APPBARDATA'),
     SHAppBarMessage: sh.func('uintptr_t __stdcall SHAppBarMessage(uint32_t msg, _Inout_ APPBARDATA *d)'),
     EnumWindows: u.func('int __stdcall EnumWindows(EnumWindowsProc *cb, intptr_t l)'),
+    EnumChildWindows: u.func('int __stdcall EnumChildWindows(intptr_t parent, EnumWindowsProc *cb, intptr_t l)'),
     IsWindowVisible: u.func('int __stdcall IsWindowVisible(intptr_t h)'),
     IsIconic: u.func('int __stdcall IsIconic(intptr_t h)'),
     // Async: janela de outro programa travado não pode travar a Moldura junto.
@@ -179,16 +180,20 @@ function setTaskbarVisible(v) {
 }
 
 // Reserva um pedaço da tela para a nossa barra, para as janelas maximizadas não cobrirem.
-function appbar(win, edge, rect) { // rect = monitor em pixels físicos + height
+// force: a barra do Windows está escondida, então o lugar dela é nosso, mesmo que o Windows
+// ainda não tenha liberado o espaço (era isso que deixava a barra flutuando acima do rodapé).
+function appbar(win, edge, rect, force) { // rect = monitor em pixels físicos + bar (altura)
   if (!isWin) return null;
   const h = handleOf(win), bottom = edge !== 'cima';
   const rc = { left: rect.x, right: rect.x + rect.width, top: bottom ? rect.y + rect.height - rect.bar : rect.y, bottom: bottom ? rect.y + rect.height : rect.y + rect.bar };
   api.SHAppBarMessage(ABM.NEW, appbarData(h));
   const d = appbarData(h, { uEdge: bottom ? 3 : 1, rc });
   api.SHAppBarMessage(ABM.QUERYPOS, d);
-  if (bottom) d.rc.top = d.rc.bottom - rect.bar; else d.rc.bottom = d.rc.top + rect.bar;
+  if (force) d.rc = { ...rc };
+  else if (bottom) d.rc.top = d.rc.bottom - rect.bar; else d.rc.bottom = d.rc.top + rect.bar;
   api.SHAppBarMessage(ABM.SETPOS, d);
-  return { x: d.rc.left, y: d.rc.top, width: d.rc.right - d.rc.left, height: d.rc.bottom - d.rc.top };
+  const r = force ? rc : d.rc;
+  return { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
 }
 function appbarRemove(win) { if (isWin && !win.isDestroyed()) api.SHAppBarMessage(ABM.REMOVE, appbarData(handleOf(win))); }
 
@@ -229,6 +234,27 @@ function openWindows(skip) { // skip = janelas da própria Moldura que não entr
   }, 0);
   return out;
 }
+// Apps da Microsoft Store aparecem como "ApplicationFrameHost": o programa de verdade é uma janela filha.
+function hostedExe(h) {
+  if (!isWin) return '';
+  const own = [0]; api.GetWindowThreadProcessId(BigInt(h), own);
+  let found = '';
+  api.EnumChildWindows(BigInt(h), (c) => {
+    const pid = [0]; api.GetWindowThreadProcessId(c, pid);
+    if (pid[0] && pid[0] !== own[0]) { found = exeOf(pid[0]); return found ? 0 : 1; }
+    return 1;
+  }, 0);
+  return found;
+}
+// Atalhos do próprio Windows, para quem escondeu a barra não perder Wi-Fi, som e notificações.
+const PANELS = { controles: 0x41, avisos: 0x4e }; // Win+A e Win+N
+function systemPanel(k) {
+  if (!isWin || !PANELS[k]) return;
+  // Win+N só existe no Windows 11; no 10 a central de ações é Win+A.
+  const vk = k === 'avisos' && +os.release().split('.')[2] < 22000 ? PANELS.controles : PANELS[k];
+  api.keybd_event(0x5b, 0, 1, 0); api.keybd_event(vk, 0, 0, 0); api.keybd_event(vk, 0, 2, 0); api.keybd_event(0x5b, 0, 3, 0);
+}
+
 function activate(h) {
   if (!isWin) return;
   const w = BigInt(h);
@@ -283,4 +309,4 @@ function setTaskbarTweak(k, v) {
   api.BroadcastSetting(0xffff, 0x1a, 0, 'TraySettings', 2, 500, [0]); // avisa o Explorer
 }
 
-module.exports = { taskbars, getAutoHide, setAutoHide, setTaskbarVisible, appbar, appbarRemove, openWindows, activate, iconsVisible, setDesktopIcons, taskbarTweaks, setTaskbarTweak, handleOf, readCursors, writeCursors, steamPath, mediaKey, isWin, attach, isAttached, foreground, restoreDesktop };
+module.exports = { hostedExe, systemPanel, taskbars, getAutoHide, setAutoHide, setTaskbarVisible, appbar, appbarRemove, openWindows, activate, iconsVisible, setDesktopIcons, taskbarTweaks, setTaskbarTweak, handleOf, readCursors, writeCursors, steamPath, mediaKey, isWin, attach, isAttached, foreground, restoreDesktop };

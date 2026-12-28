@@ -36,7 +36,7 @@ if (leaving) app.quit();
 let DATA, LIB, FILE;
 const DEFAULTS = {
   library: [], favorites: [], monitors: {}, widgets: {},
-  dock: { on: false, style: 'vidro', pins: [], mode: 'dock', pos: 'baixo', hideBar: false, show: { janelas: true, musica: true, clima: true, sistema: false, volume: true, data: true } },
+  dock: { on: false, style: 'vidro', pins: [], mode: 'dock', pos: 'baixo', hideBar: false, show: { janelas: true, musica: true, clima: true, sistema: false, volume: true, data: true, nomes: false } },
   desktop: { hideIcons: false, iconsByUs: false, barHidden: false, prevAutoHide: false },
   cursors: { on: null, backup: null, packs: [] }, presets: [], updateTried: null,
   settings: {
@@ -59,7 +59,9 @@ function loadState() {
   try { s = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) {
     if (e.code !== 'ENOENT') try { fs.copyFileSync(FILE, FILE + '.quebrado'); } catch {}
   }
-  state = { ...structuredClone(DEFAULTS), ...s, dock: { ...DEFAULTS.dock, ...(s.dock || {}), show: { ...DEFAULTS.dock.show, ...(s.dock?.show || {}) } }, desktop: { ...DEFAULTS.desktop, ...(s.desktop || {}) }, cursors: { ...structuredClone(DEFAULTS.cursors), ...(s.cursors || {}) }, settings: { ...DEFAULTS.settings, ...(s.settings || {}) } };
+  // a cara nova nasceu escura: quem vinha da versão antiga muda uma vez (dá para voltar em Ajustes)
+  if (s.ui !== 2) s.settings = { ...s.settings, theme: 'escuro' };
+  state = { ...structuredClone(DEFAULTS), ...s, dock: { ...DEFAULTS.dock, ...(s.dock || {}), show: { ...DEFAULTS.dock.show, ...(s.dock?.show || {}) } }, desktop: { ...DEFAULTS.desktop, ...(s.desktop || {}) }, cursors: { ...structuredClone(DEFAULTS.cursors), ...(s.cursors || {}) }, settings: { ...DEFAULTS.settings, ...(s.settings || {}) }, ui: 2 };
 }
 function flush() {
   clearTimeout(saveTimer); saveTimer = null;
@@ -369,14 +371,14 @@ function guard(win) {
 }
 
 // ---------- janela principal e bandeja ----------
-const BAR = { claro: { color: '#e4e6e7', symbolColor: '#17181c', height: 44 }, escuro: { color: '#101114', symbolColor: '#f0f1f2', height: 44 } };
+const BAR = { claro: { color: '#f5f2ee', symbolColor: '#1c1a22', height: 40 }, escuro: { color: '#0f0e13', symbolColor: '#f4f1ec', height: 40 } };
 const bar = () => BAR[state.settings.theme] || BAR.claro;
 function overlay() { if (ui && win32.isWin) { ui.setTitleBarOverlay(bar()); ui.setBackgroundColor(bar().color); } }
 const icon = () => nativeImage.createFromPath(path.join(SRC, 'icon.png'));
 function openUI() {
   if (ui) { ui.show(); if (ui.isMinimized()) ui.restore(); ui.focus(); return; }
   ui = new BrowserWindow({
-    width: 1240, height: 820, minWidth: 860, minHeight: 600, show: false, title: 'Moldura', icon: icon(), backgroundColor: bar().color,
+    width: 1240, height: 820, minWidth: 860, minHeight: 600, show: false, title: 'Vitral', icon: icon(), backgroundColor: bar().color,
     titleBarStyle: 'hidden', titleBarOverlay: win32.isWin ? bar() : false,
     webPreferences: { preload: path.join(SRC, 'preload.js') },
   });
@@ -390,7 +392,7 @@ function openUI() {
 function refreshTray() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Abrir a Moldura', click: openUI },
+    { label: 'Abrir o Vitral', click: openUI },
     { label: 'Sortear outro wallpaper', click: shuffle },
     { label: manualPause ? 'Retomar' : 'Pausar', click: () => API.pause(!manualPause) },
     { type: 'separator' },
@@ -463,14 +465,18 @@ app.whenReady().then(() => {
   });
   Object.assign(API, extras.API);
   tray = new Tray(icon().resize({ width: 32, height: 32 }));
-  tray.setToolTip('Moldura');
+  tray.setToolTip('Vitral');
   tray.on('click', openUI);
   refreshTray();
   if (!process.argv.includes('--oculto')) openUI();
   syncWalls();
   startUpdater();
   let rt;
-  const relayout = () => { clearTimeout(rt); rt = setTimeout(() => { syncWalls(true); changed(); }, 900); };
+  const relayout = (_e, _d, what) => {
+    // só a área livre mudou (barra reservando espaço): o wallpaper não precisa ser refeito
+    if (what?.every((m) => m === 'workArea')) return;
+    clearTimeout(rt); rt = setTimeout(() => { syncWalls(true); changed(); }, 900);
+  };
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, relayout);
   setInterval(tick, 1000);
   setInterval(sendStats, 2000);

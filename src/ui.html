@@ -1,6 +1,18 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Moldura</title>
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Vitral</title>
 <link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="stage.css"><link rel="stylesheet" href="ui.css">
-<header><h1>Moldura</h1><nav id="nav">
-<button data-v="explorar">Explorar</button><button data-v="galeria">Galeria</button><button data-v="setup">Minha tela</button><button data-v="dock">Barra e dock</button><button data-v="cursores">Cursores</button><button data-v="melhorar">Melhorar imagem</button><button data-v="ajustes">Ajustes</button></nav><button id="update" class="btn pri" hidden></button></header>
-<main id="view" tabindex="-1"></main><div id="toast" role="status"></div><div id="drop">Solte para adicionar à galeria</div>
+<aside>
+  <div class="brand"><img src="marca.svg" alt=""><h1>Vitral</h1></div>
+  <nav id="nav">
+    <button data-v="explorar" title="Explorar"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z"/></svg><span>Explorar</span></button>
+    <button data-v="galeria" title="Galeria"><svg viewBox="0 0 24 24"><path d="M4 4h6.5v6.5H4zM13.500 4H20v6.5h-6.5zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/></svg><span>Galeria</span></button>
+    <button data-v="setup" title="Minha tela"><svg viewBox="0 0 24 24"><path d="M3.500 5h17v11.500h-17zM8.500 20h7M12 16.500V20"/></svg><span>Minha tela</span></button>
+    <button data-v="dock" title="Barra e dock"><svg viewBox="0 0 24 24"><path d="M3.500 5h17v14h-17zM3.500 14.500h17M9 16.800h.01M12 16.800h.01M15 16.800h.01"/></svg><span>Barra e dock</span></button>
+    <button data-v="cursores" title="Cursores"><svg viewBox="0 0 24 24"><path d="M6 4l12.500 8-5.5 1.200 3 5.800-2.800 1.500-3-5.800L6 18.500z"/></svg><span>Cursores</span></button>
+    <button data-v="melhorar" title="Melhorar imagem"><svg viewBox="0 0 24 24"><path d="M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800zM18.500 15.500l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg><span>Melhorar imagem</span></button>
+    <button data-v="ajustes" title="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/></svg><span>Ajustes</span></button>
+  </nav>
+  <button id="update" class="btn pri" hidden></button>
+</aside>
+<div class="shell"><div class="drag"></div><main id="view" tabindex="-1"></main></div>
+<div id="toast" role="status"></div><div id="drop">Solte para adicionar à galeria</div>
 <dialog id="dlg"></dialog><script type="module" src="ui.js"></script></html>

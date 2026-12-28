@@ -12,6 +12,6 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape') dock.call('hide'); 
 function foot(ask) {
   const b = (t, f, c) => { const x = el('button', c, t); x.onclick = f; return x; };
   $('f').replaceChildren(...(ask ? [el('span', 's', `${ask === 'desligar' ? 'Desligar' : 'Reiniciar'} o computador agora? Salve seu trabalho antes.`), b('Cancelar', () => foot()), b(ask === 'desligar' ? 'Desligar' : 'Reiniciar', () => dock.call('power', ask))]
-    : [b('Abrir a Moldura', () => dock.call('moldura'), 's'), b('Bloquear', () => dock.call('power', 'bloquear')), b('Reiniciar', () => foot('reiniciar')), b('Desligar', () => foot('desligar'))]));
+    : [b('Abrir o Vitral', () => dock.call('moldura'), 's'), b('Bloquear', () => dock.call('power', 'bloquear')), b('Reiniciar', () => foot('reiniciar')), b('Desligar', () => foot('desligar'))]));
 }
 dock.on('menu', async (p) => { pins = p; sel = 0; $('q').value = ''; $('q').focus(); foot(); draw(); apps = await dock.call('apps'); draw(); });

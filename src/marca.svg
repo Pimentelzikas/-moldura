@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#211d2d"/><stop offset="1" stop-color="#0e0d13"/></linearGradient>
+    <linearGradient id="ceu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a68e8"/><stop offset=".62" stop-color="#f58e8b"/><stop offset="1" stop-color="#ffb174"/></linearGradient>
+    <clipPath id="arco"><path d="M112 432V222a144 144 0 0 1 288 0v210z"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#f)"/>
+  <g clip-path="url(#arco)">
+    <path fill="url(#ceu)" d="M112 78h288v354H112z"/>
+    <circle cx="300" cy="232" r="58" fill="#ffdc8c"/>
+    <path fill="#e9566a" d="M112 306c78-44 172 34 288-22v148H112z"/>
+    <path fill="#8d2f5b" d="M112 388c90-72 196-56 288 8v36H112z"/>
+    <g fill="none" stroke="#14121b" stroke-width="13">
+      <circle cx="300" cy="232" r="58"/>
+      <path d="M112 306c78-44 172 34 288-22M112 388c90-72 196-56 288 8M256 78v116M112 196l132 30M400 170l-54 27"/>
+    </g>
+  </g>
+  <path fill="none" stroke="#f6efe6" stroke-width="14" stroke-linejoin="round" d="M112 432V222a144 144 0 0 1 288 0v210z"/>
+</svg>

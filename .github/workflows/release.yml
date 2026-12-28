@@ -4,7 +4,7 @@ name: Publicar versão
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:
@@ -62,9 +62,11 @@ jobs:
           TAG="v$VERSION"
           # o app lê este arquivo para saber a versão e conferir o instalador
           node -e "const fs=require('fs'),b=fs.readFileSync('dist/Moldura-Setup.exe');fs.writeFileSync('dist/latest.json',JSON.stringify({version:process.env.VERSION,sha256:require('crypto').createHash('sha256').update(b).digest('hex'),size:b.length}))"
+          # Vitral-Setup.exe é o que as pessoas baixam; Moldura-Setup.exe é o que o app instalado procura
+          cp dist/Moldura-Setup.exe dist/Vitral-Setup.exe
           if gh release view "$TAG" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/Moldura-Setup.exe dist/latest.json --repo "$RELEASES_REPO" --clobber
+            gh release upload "$TAG" dist/Vitral-Setup.exe dist/Moldura-Setup.exe dist/latest.json --repo "$RELEASES_REPO" --clobber
           else
-            gh release create "$TAG" dist/Moldura-Setup.exe dist/latest.json --repo "$RELEASES_REPO" --title "Moldura $VERSION" --latest \
-              --notes "Baixe o Moldura-Setup.exe. Quem já tem a 0.3 ou mais nova recebe sozinho."
+            gh release create "$TAG" dist/Vitral-Setup.exe dist/Moldura-Setup.exe dist/latest.json --repo "$RELEASES_REPO" --title "Vitral $VERSION" --latest \
+              --notes "Baixe o Vitral-Setup.exe. Quem já tem o app instalado recebe sozinho (o outro arquivo é para isso)."
           fi

@@ -6,5 +6,6 @@ const g = R.Resource.IconGroupEntry.fromEntries(res.entries)[0];
 R.Resource.IconGroupEntry.replaceIconsForResource(res.entries, g.id, g.lang, ico.icons.map((x) => x.data));
 const vi = R.Resource.VersionInfo.fromEntries(res.entries)[0]; const L = vi.getAllLanguagesForStringValues()[0];
 vi.setFileVersion(v + '.0'); vi.setProductVersion(v + '.0');
-vi.setStringValues(L, { FileDescription: 'Moldura', ProductName: 'Moldura', CompanyName: 'Moldura', OriginalFilename: 'Moldura.exe', InternalName: 'Moldura', LegalCopyright: '' });
+// o arquivo continua se chamando Moldura.exe: atalhos, início automático e atualização dependem disso
+vi.setStringValues(L, { FileDescription: 'Vitral', ProductName: 'Vitral', CompanyName: 'Vitral', OriginalFilename: 'Moldura.exe', InternalName: 'Vitral', LegalCopyright: '' });
 vi.outputToResourceEntries(res.entries); res.outputResource(exe); fs.writeFileSync(o, Buffer.from(exe.generate()));

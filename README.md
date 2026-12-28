@@ -1,42 +1,81 @@
-# Moldura
+<p align="center"><img src="docs/capa.webp" alt="Vitral. Sua tela, peça por peça." width="100%"></p>
 
-App para deixar a área de trabalho do Windows com a sua cara: wallpapers, widgets, barra de tarefas e dock. Feito em Electron. Versão 0.3, nome provisório.
+<p align="center">
+  <a href="https://github.com/Pimentelzikas/-moldura/releases/latest/download/Vitral-Setup.exe"><img src="docs/baixar.png" alt="Baixar para Windows" width="240"></a>
+</p>
 
-## O que tem
-- **Explorar:** busca de wallpapers na internet (Wallhaven, só conteúdo livre), com categorias, busca em português ou inglês e download com um clique
-- 23 wallpapers animados originais (`src/scenes-dark.js` e `src/scenes.js`) e importação de imagens, GIFs, vídeos, HTML e vídeos do Wallpaper Engine já baixados no PC
-- **Presets** prontos na aba Minha tela, e dá para salvar os seus
-- Widgets: relógio (digital, empilhado, ponteiros, por extenso, flip), data, calendário, saudação, clima, música, barras do som, tarefas, frase, contagem regressiva, ano, nota, CPU e memória, bateria
-- Filtros (brilho, cor, desfoque, sombra) e efeitos animados (zoom lento, chuva, neve, brasas, pétalas, vaga-lumes, poeira)
-- **Barra de tarefas** própria (ou dock flutuante), com janelas abertas, música, volume, clima e relógio; pode esconder a barra do Windows
-- Ajustes da barra original do Windows e opção de esconder os ícones da área de trabalho
-- Um wallpaper por monitor, cursores, melhoria de imagem com Real-ESRGAN, troca automática e pausa em jogos
-- **Atualização automática**
+O Vitral deixa a área de trabalho do Windows com a sua cara. Você escolhe o fundo, encaixa relógio e widgets onde quiser e, se quiser, troca a barra de tarefas por uma mais bonita.
 
-## Atualização automática
-Cada mudança que chega na `main` vira um instalador novo em Releases (`.github/workflows/release.yml`), junto com um `latest.json` (versão e SHA-256). O app instalado lê esse arquivo de tempos em tempos, baixa, confere o SHA-256 e instala em silêncio quando a janela está fechada e o PC parado. Também dá para pedir em Ajustes.
+<p align="center">
+  <img src="docs/area-de-trabalho.jpg" alt="Área de trabalho com o relógio no centro e a barra do Vitral no rodapé" width="100%">
+  <br><sub>Montagem com o wallpaper e a barra do próprio app.</sub>
+</p>
 
-Para o app conseguir baixar, **as versões precisam ser públicas**. Duas formas:
-1. deixar este repositório público; ou
-2. manter o código privado e publicar em outro repositório público: crie a variável `RELEASES_REPO` (`usuario/repositorio`, com pelo menos um arquivo) e o segredo `RELEASES_TOKEN` (token com permissão de escrita nele) em Settings > Secrets and variables > Actions.
+## Comece por um preset
 
-Quem tem a versão 0.2 precisa baixar o instalador à mão uma última vez.
+São 27 composições prontas, divididas em Clean, Editorial, Vibe e Rotina. Clique, veja na hora e ajuste o que quiser.
 
-## Ainda não testado num Windows real
-Barra de tarefas (esconder a do Windows, reservar espaço, janelas abertas), esconder ícones, barras do som, encaixe atrás dos ícones, pausa automática, troca de cursor, lista de apps, música, Wallpaper Engine e o motor de IA.
+| | | |
+|:-:|:-:|:-:|
+| <img src="docs/preset-poster.jpg" alt="Preset Pôster"><br>Pôster | <img src="docs/preset-capa.jpg" alt="Preset Capa de revista"><br>Capa de revista | <img src="docs/preset-legenda.jpg" alt="Preset Legenda de museu"><br>Legenda de museu |
+| <img src="docs/preset-editorial.jpg" alt="Preset Editorial"><br>Editorial | <img src="docs/preset-canto.jpg" alt="Preset Cantinho"><br>Cantinho | <img src="docs/preset-manifesto.jpg" alt="Preset Manifesto"><br>Manifesto |
 
-## Rodar e testar
+## Monte a sua
+
+Arraste os widgets na prévia, mude fonte e cor, aplique filtros e efeitos como chuva, neve ou pétalas. Gostou? Salve como preset.
+
+<img src="docs/minha-tela.jpg" alt="Tela Minha tela, com a prévia, os presets e os widgets" width="100%">
+
+## Escolha o fundo
+
+- 23 wallpapers animados que já vêm no app
+- **Explorar:** busca de imagens na internet, por categoria ou palavra, com download em um clique
+- Suas fotos, GIFs, vídeos e os vídeos do Wallpaper Engine que já estão no PC
+
+<img src="docs/galeria.jpg" alt="Galeria com os wallpapers animados" width="100%">
+
+## E ainda
+
+| | |
+|---|---|
+| **Barra de tarefas ou dock** | Apps no centro, janelas abertas, música, volume, clima e relógio |
+| **Widgets** | Relógio em cinco estilos, calendário, clima, música, tarefas, contagem regressiva e mais |
+| **Área limpa** | Esconda os ícones ou a barra do Windows quando quiser |
+| **Detalhes** | Um wallpaper por monitor, cursores, melhoria de imagem, troca automática e pausa em jogos |
+
+## Como instalar
+
+1. Baixe o [Vitral-Setup.exe](https://github.com/Pimentelzikas/-moldura/releases/latest/download/Vitral-Setup.exe) e abra.
+2. Se aparecer "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar assim mesmo**. O aviso aparece porque o instalador ainda não tem certificado.
+3. Pronto. As próximas versões chegam sozinhas.
+
+> O app ainda está em testes no Windows, principalmente a barra de tarefas. Se algo não funcionar, abra uma [issue](https://github.com/Pimentelzikas/-moldura/issues).
+
+<details>
+<summary><b>Para quem for mexer no código</b></summary>
+
+Feito em Electron. Para rodar e testar:
+
 ```
 npm install
 npm start
 npm test
 ```
 
-## Gerar o instalador à mão (Linux, com `nsis` instalado)
+Para gerar o instalador à mão (Linux, com `nsis` instalado):
+
 ```
 ./build.sh <pasta do Electron win32-x64 extraído> <pasta do pacote @koromix/koffi-win32-x64>
 ```
-O resultado sai em `dist/Moldura-Setup.exe`.
+
+**O nome antigo.** O app se chamava Moldura. A pasta de instalação, o `Moldura.exe` e a pasta de dados mantêm esse nome, para quem já tinha instalado atualizar sem perder nada.
+
+**Atualização automática.** Cada mudança que chega na `main` vira uma versão em Releases (`.github/workflows/release.yml`) com o instalador e um `latest.json` (versão e SHA-256). O app lê esse arquivo, baixa, confere o SHA-256 e instala quando a janela está fechada e o PC parado. Para isso as versões precisam ser públicas: ou este repositório é público, ou você publica em outro, com a variável `RELEASES_REPO` e o segredo `RELEASES_TOKEN`.
+
+**Ainda não testado num Windows real:** barra de tarefas (esconder a do Windows, reservar espaço, janelas abertas, painéis de som e avisos), esconder ícones, barras do som, encaixe atrás dos ícones, pausa automática, troca de cursor, lista de apps, música, Wallpaper Engine e o motor de IA.
+
+</details>
 
 ## Créditos
-Imagens da aba Explorar são do [Wallhaven](https://wallhaven.cc) e pertencem a quem as criou: uso pessoal. Fonte Instrument Serif sob a licença OFL (`src/fonts/InstrumentSerif-LICENSE.txt`).
+
+As imagens da aba Explorar vêm do [Wallhaven](https://wallhaven.cc) e pertencem a quem as criou: são para uso pessoal. Fonte Instrument Serif sob a licença OFL (`src/fonts/InstrumentSerif-LICENSE.txt`).
