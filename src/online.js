@@ -12,9 +12,6 @@ const CATS = [
   { id: 'vermelho', name: 'Vermelho', q: 'red dark' },
   { id: 'japao', name: 'Japão', q: 'japan night', categories: '100' },
   { id: 'samurai', name: 'Samurai', q: 'samurai' },
-  { id: 'aranha', name: 'Homem-Aranha', q: 'spider-man' },
-  { id: 'coringa', name: 'Coringa', q: 'joker' },
-  { id: 'scarface', name: 'Scarface', q: 'scarface' },
   { id: 'carros', name: 'Carros', q: 'car night' },
   { id: 'neymar', name: 'Neymar', q: 'neymar' },
   { id: 'messi', name: 'Messi', q: 'lionel messi' },
@@ -22,6 +19,12 @@ const CATS = [
   { id: 'cyber', name: 'Cyberpunk', q: 'cyberpunk' },
   { id: 'minimal', name: 'Minimal', q: 'minimalism dark', categories: '100' },
   { id: 'paisagem', name: 'Paisagem', q: 'nature landscape', categories: '100' },
+  // segunda fileira da aba Explorar
+  ...[['scarface', 'Scarface', 'scarface'], ['breaking', 'Breaking Bad', 'breaking bad'], ['peaky', 'Peaky Blinders', 'peaky blinders'],
+    ['got', 'Game of Thrones', 'game of thrones'], ['stranger', 'Stranger Things', 'stranger things'], ['casapapel', 'La Casa de Papel', 'money heist'],
+    ['round6', 'Round 6', 'squid game'], ['wandinha', 'Wandinha', 'wednesday addams'], ['tlou', 'The Last of Us', 'the last of us'],
+    ['arcane', 'Arcane', 'arcane'], ['saul', 'Better Call Saul', 'better call saul'], ['vikings', 'Vikings', 'vikings ragnar'], ['dexter', 'Dexter', 'dexter morgan'],
+    ['coringa', 'Coringa', 'joker'], ['aranha', 'Homem-Aranha', 'spider-man']].map(([id, name, q]) => ({ id, name, q, serie: true })),
 ];
 const SORTS = ['favorites', 'toplist', 'date_added', 'random'];
 
@@ -105,6 +108,6 @@ module.exports = ({ fetch, state, libDir, addToLibrary, screenPx }) => {
     return inflight.get(id);
   }
 
-  return { search, download, cats: () => CATS.map(({ id, name }) => ({ id, name })) };
+  return { search, download, cats: () => CATS.map(({ id, name, serie }) => ({ id, name, serie: !!serie })) };
 };
 Object.assign(module.exports, { buildUrl, translate, fitFor, okImage, okThumb });
