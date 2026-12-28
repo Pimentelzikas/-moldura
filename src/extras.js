@@ -1,5 +1,5 @@
 // Dock, menu de apps, cursores, melhoria por IA, música e importação do Wallpaper Engine.
-const { app, BrowserWindow, dialog, screen, shell, nativeImage, net, globalShortcut } = require('electron');
+const { app, BrowserWindow, Menu, dialog, screen, shell, nativeImage, net, globalShortcut } = require('electron');
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
 const { spawn, execFile } = require('child_process');
 const win32 = require('./win32');
@@ -77,7 +77,7 @@ module.exports = (ctx) => {
         buf += d; const l = buf.split(/\r?\n/); buf = l.pop();
         for (const x of l) {
           const [id, png] = x.trim().split(' '), hit = [...winIcons.values()].find((v) => v.hwnd === id && !v.url);
-          if (hit && png && png !== '-') { hit.url = 'data:image/png;base64,' + png; pushDock(false); }
+          if (hit && png && png !== '-') { hit.url = 'data:image/png;base64,' + png; pushDock(false); refreshPop(); }
         }
       });
       me.stderr.on('data', (d) => log('ícones', String(d).slice(0, 600)));
@@ -186,15 +186,35 @@ module.exports = (ctx) => {
     p.on('blur', () => !p.isDestroyed() && p.hide()); p.on('closed', () => { if (pop === p) pop = null; });
   }
   // Painel da barra (som, segundo plano, calendário): clicar de novo no mesmo botão fecha.
-  const POP = { som: 268, fundo: 380, data: 380 };
-  function togglePop(mode) {
+  const POP = { som: 268, fundo: 0, data: 380 };
+  let popAt = null, popTurn = 0;
+  async function togglePop(mode, at) {
     if (!pop || !dock || !Object.hasOwn(POP, mode)) return;
+    const turn = ++popTurn;
     if (pop.isVisible() && popMode === mode) return pop.hide();
-    popMode = mode;
+    popMode = mode; popAt = Number.isFinite(at) ? at : null;
+    const apps = mode === 'fundo' ? await background() : null;
+    if (turn !== popTurn || !pop || !dock) return; // outro clique chegou enquanto listava
+    placePop(apps);
+    pop.webContents.send('pop', { mode, apps }); pop.show(); pop.focus();
+  }
+  function placePop(apps) {
     const a = screen.getPrimaryDisplay().bounds, b = dock.getBounds(), top = S().dock.pos === 'cima';
-    const width = 320, height = POP[mode];
-    pop.setBounds({ x: Math.round(Math.min(a.x + a.width, b.x + b.width) - width - 8), y: Math.round(top ? b.y + b.height + 6 : b.y - height - 6), width, height });
-    pop.webContents.send('pop', mode); pop.show(); pop.focus();
+    let width = 320, height = POP[popMode];
+    if (popMode === 'fundo') { // do tamanho dos ícones: até 5 por linha
+      const cols = Math.min(5, Math.max(1, apps.length));
+      width = apps.length ? cols * 40 + 22 : 210;
+      height = apps.length ? Math.min(8, Math.ceil(apps.length / cols)) * 40 + 22 : 62;
+    }
+    const right = Math.min(a.x + a.width, b.x + b.width) - width - 8;
+    const x = popAt === null ? right : Math.max(a.x + 8, Math.min(right, b.x + popAt - width / 2));
+    pop.setBounds({ x: Math.round(x), y: Math.round(top ? b.y + b.height + 6 : b.y - height - 6), width, height });
+  }
+  // os ícones que dependem da janela chegam depois: redesenha a caixinha se estiver aberta
+  async function refreshPop() {
+    if (!pop || pop.isDestroyed() || !pop.isVisible() || popMode !== 'fundo') return;
+    const apps = await background();
+    if (pop && !pop.isDestroyed() && popMode === 'fundo') { placePop(apps); pop.webContents.send('pop', { mode: 'fundo', apps }); }
   }
 
   // ---- volume (um PowerShell que fica aberto e recebe comandos) ----
@@ -221,11 +241,22 @@ module.exports = (ctx) => {
     const skip = new Set([ctx.ui(), dock].filter((w) => w && !w.isDestroyed() && win32.isWin).map((w) => String(win32.handleOf(w))));
     const shown = new Set(win32.openWindows(skip).map((w) => realExe(w).toLowerCase()));
     shown.add(process.execPath.toLowerCase());
-    bg = win32.backgroundApps(shown).sort((a, b) => path.basename(a).localeCompare(path.basename(b), 'pt-BR'));
-    return Promise.all(bg.map(async (exe, id) => ({ id, name: path.basename(exe).replace(/\.exe$/i, ''), icon: await iconOf({ icon: exe }) })));
+    bg = win32.backgroundApps(shown).sort((a, b) => path.basename(a.exe).localeCompare(path.basename(b.exe), 'pt-BR'));
+    return Promise.all(bg.map(async ({ exe, h }, id) => ({ id, name: path.basename(exe).replace(/\.exe$/i, ''), icon: (await iconOf({ icon: exe })) || windowIcon(h, exe) })));
   }
-  const backgroundOpen = (id) => { if (bg[id]) { pop?.hide(); shell.openPath(bg[id]).then((e) => e && log('abrir', e)); } };
-  const backgroundEnd = (id) => (bg[id] ? run(path.join(SYS, 'taskkill.exe'), ['/IM', path.basename(bg[id]), '/F']).then(() => true, (e) => { log('encerrar', e); return false; }) : false);
+  const backgroundOpen = (id) => { if (bg[id]) { pop?.hide(); shell.openPath(bg[id].exe).then((e) => e && log('abrir', e)); } };
+  // botão direito: o menu do próprio Windows, como na bandeja
+  function backgroundMenu(id) {
+    const it = bg[id];
+    if (!it || !pop) return;
+    const file = path.basename(it.exe);
+    Menu.buildFromTemplate([
+      { label: file.replace(/\.exe$/i, ''), enabled: false },
+      { type: 'separator' },
+      { label: 'Abrir', click: () => { pop?.hide(); shell.openPath(it.exe).then((e) => e && log('abrir', e)); } },
+      { label: 'Encerrar (fecha à força)', click: () => { pop?.hide(); run(path.join(SYS, 'taskkill.exe'), ['/IM', file, '/F']).catch((e) => log('encerrar', e)); } },
+    ]).popup({ window: pop });
+  }
 
   // atalhos para as telas do Windows que a nossa barra não refaz
   const SETTINGS = { som: 'sound', wifi: 'network-wifi', bluetooth: 'bluetooth', energia: 'powersleep', avisos: 'notifications', hora: 'dateandtime' };
@@ -456,7 +487,7 @@ module.exports = (ctx) => {
     engineImport: (ns) => { const l = engineList().items.filter((x) => ns.includes(x.n)); let k = 0; for (const x of l) try { addFile(x.file, x.title); k++; } catch (e) { log('wallpaper engine', e); } return k; },
   };
   const DOCK_API = {
-    open: openApp, menu: toggleMenu, media: (k) => win32.mediaKey(k), pop: (m) => togglePop(String(m)), popHide: () => pop?.hide(), volume, background, backgroundOpen, backgroundEnd, settings: openSettings, activate: (h) => { if (wins.some((w) => w.h === String(h))) win32.activate(String(h)); }, moldura: () => ctx.openUI(), shuffle: () => ctx.shuffle(), hide: () => menu?.hide(), apps: API.apps, icon: API.icon,
+    open: openApp, menu: toggleMenu, media: (k) => win32.mediaKey(k), pop: (m, at) => togglePop(String(m), at), popHide: () => pop?.hide(), volume, backgroundOpen, backgroundMenu, settings: openSettings, activate: (h) => { if (wins.some((w) => w.h === String(h))) win32.activate(String(h)); }, moldura: () => ctx.openUI(), shuffle: () => ctx.shuffle(), hide: () => menu?.hide(), apps: API.apps, icon: API.icon,
     power: (k) => { const a = { bloquear: ['rundll32.exe', ['user32.dll,LockWorkStation']], reiniciar: ['shutdown.exe', ['/r', '/t', '0']], desligar: ['shutdown.exe', ['/s', '/t', '0']] }[k]; if (a && win32.isWin) run(path.join(SYS, a[0]), a[1]).catch((e) => log('energia', e)); },
   };
   const owns = (wc) => [dock, menu, pop].some((w) => w && !w.isDestroyed() && w.webContents === wc);

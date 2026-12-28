@@ -23,25 +23,16 @@ function som() {
 }
 async function send(cmd, value) { const v = await dock.call('volume', cmd, value).catch(() => null); if (mode === 'som') vol(v); }
 
-async function fundo() {
-  const list = el('div', 'bg', el('p', 'warn', 'Procurando…'));
-  box.replaceChildren(el('header', '', el('h2', '', 'Em segundo plano')), list);
-  const apps = await dock.call('background').catch(() => []);
-  if (mode !== 'fundo') return;
-  list.replaceChildren(...(apps.length ? apps.map((a) => {
-    const open = btn('open', '', () => dock.call('backgroundOpen', a.id));
-    let pic; if (a.icon) { pic = new Image(); pic.src = a.icon; pic.alt = ''; } else pic = el('i', 'lt', a.name[0].toUpperCase());
-    open.append(pic, el('span', '', a.name));
-    const end = btn('end', '✕', async () => {
-      // encerrar pede um segundo clique: o app pode ter coisa sem salvar
-      if (!end.classList.contains('sure')) { end.classList.add('sure'); end.textContent = 'Encerrar?'; return; }
-      end.disabled = true;
-      if (await dock.call('backgroundEnd', a.id).catch(() => false)) row.remove(); else { end.disabled = false; end.textContent = 'Não deu'; }
-    });
-    end.title = 'Encerrar ' + a.name;
-    const row = el('div', 'row', open, end);
-    return row;
-  }) : [el('p', 'warn', 'Nenhum app escondido agora.')]));
+// igual à bandeja do Windows: só os ícones em grade; o nome aparece ao parar o mouse
+function fundo(apps) {
+  if (!apps.length) return box.replaceChildren(el('p', 'warn', 'Nada em segundo plano'));
+  box.replaceChildren(...apps.map((a) => {
+    const b = btn('ti', '', () => dock.call('backgroundOpen', a.id));
+    let pic; if (a.icon) { pic = new Image(); pic.src = a.icon; pic.alt = ''; pic.draggable = false; } else pic = el('i', 'lt', a.name[0].toUpperCase());
+    b.append(pic); b.title = a.name; b.setAttribute('aria-label', a.name);
+    b.oncontextmenu = (e) => { e.preventDefault(); dock.call('backgroundMenu', a.id); };
+    return b;
+  }));
 }
 
 let month = 0;
@@ -56,5 +47,9 @@ function data() {
     el('div', 'cal', ...cells), links([['avisos', 'Notificações'], ['hora', 'Data e hora']]));
 }
 
-dock.on('pop', (m) => { mode = m; month = 0; ({ som, fundo, data })[m]?.(); });
+dock.on('pop', ({ mode: m, apps }) => {
+  mode = m; month = 0;
+  document.body.classList.toggle('bandeja', m === 'fundo');
+  if (m === 'fundo') fundo(apps); else ({ som, data })[m]?.();
+});
 addEventListener('keydown', (e) => e.key === 'Escape' && dock.call('popHide'));

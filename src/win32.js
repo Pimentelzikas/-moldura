@@ -243,7 +243,11 @@ function backgroundApps(shown) { // shown = caminhos dos apps que já aparecem n
       const pid = [0];
       api.GetWindowThreadProcessId(h, pid);
       const exe = exeOf(pid[0]), key = exe.toLowerCase();
-      if (exe && pid[0] !== process.pid && !key.startsWith(system) && !shown.has(key)) found.set(key, exe);
+      if (!exe || pid[0] === process.pid || key.startsWith(system) || shown.has(key)) return 1;
+      // guarda uma janela do programa (de preferência com título) para poder pedir o ícone dela
+      const titled = api.GetWindowTextW(h, new Uint16Array(2), 2) > 0;
+      const old = found.get(key);
+      if (!old || (titled && !old.titled)) found.set(key, { exe, h: String(h), titled });
     } catch {}
     return 1;
   }, 0);
