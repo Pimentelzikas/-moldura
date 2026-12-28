@@ -26,7 +26,7 @@ Section
   CreateShortcut "$SMPROGRAMS\Moldura.lnk" "$INSTDIR\Moldura.exe"
   CreateShortcut "$DESKTOP\Moldura.lnk" "$INSTDIR\Moldura.exe"
   WriteRegStr HKCU "${UN}" "DisplayName" "Moldura"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "0.1.0"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "0.2.0"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\Moldura.exe"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
   WriteRegDWORD HKCU "${UN}" "NoModify" 1

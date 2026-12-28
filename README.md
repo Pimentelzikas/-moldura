@@ -1,16 +1,19 @@
 # Moldura
 
-App de wallpapers animados para Windows, feito em Electron. Versão 0.1.0, nome provisório.
+App de wallpapers animados para Windows, feito em Electron. Versão 0.2.0, nome provisório.
 
 ## O que tem
-- 12 wallpapers animados originais, desenhados ao vivo (`src/scenes.js`)
-- Importação de imagens, GIFs, vídeos e HTML
+- 23 wallpapers animados originais, desenhados ao vivo (`src/scenes-dark.js` e `src/scenes.js`)
+- Importação de imagens, GIFs, vídeos e HTML, e dos vídeos do Wallpaper Engine já baixados no PC (uso pessoal)
 - Um wallpaper por monitor, com zoom e posição
-- Widgets: relógio, data, calendário, nota, clima, CPU e memória
+- Widgets: relógio, data, calendário, nota, clima, CPU e memória, música, bateria e saudação
+- Dock com apps fixados, controle de música e menu de apps (Ctrl + Alt + Espaço)
+- Cursores próprios e importação de pacotes .cur/.ani
+- Melhoria de imagem com Real-ESRGAN, rodando no próprio PC
 - Troca automática e pausa em jogos, janela maximizada e bateria
 
-## Ainda não testado
-O encaixe atrás dos ícones e a pausa automática (`src/win32.js`) ainda precisam ser testados num Windows real.
+## Ainda não testado num Windows real
+Encaixe atrás dos ícones, pausa automática, troca de cursor, lista de apps, música, Wallpaper Engine e o motor de IA.
 
 ## Rodar no Windows
 ```

@@ -16,3 +16,4 @@
 .wg .sis{display:grid;grid-template-columns:auto 14em 3em;gap:.7em 1em;align-items:center;font-size:2em}.wg .sis i{height:.35em;border-radius:1em;background:color-mix(in srgb,currentColor 28%,transparent);overflow:hidden;display:block}
 .wg .sis i::after{content:'';display:block;height:100%;width:100%;transform-origin:0 0;transform:scaleX(var(--v,0));background:currentColor;transition:transform .8s}
 .wg .sis span{text-align:right}
+.wg .mus{font:600 4em/1.05 Bricolage;letter-spacing:-.02em;max-width:11em;overflow:hidden;text-overflow:ellipsis}.wg .bat{display:flex;align-items:center;gap:.5em;font-size:3.4em}.wg .bat i{width:2.6em;height:1.2em;border:.09em solid;border-radius:.3em;padding:.12em;display:block}.wg .bat i::after{content:'';display:block;height:100%;width:100%;background:currentColor;border-radius:.12em;transform-origin:0 0;transform:scaleX(var(--v))}

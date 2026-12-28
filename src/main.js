@@ -30,12 +30,14 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let DATA, LIB, FILE;
 const DEFAULTS = {
   library: [], favorites: [], monitors: {}, widgets: {},
+  dock: { on: false, style: 'vidro', pins: [] }, cursors: { on: null, backup: null, packs: [] },
   settings: {
-    volume: 0, fps: 30, quality: 0.75, theme: 'claro',
+    volume: 0, fps: 30, quality: 0.75, theme: 'escuro',
     pauseFullscreen: true, pauseMaximized: true, pauseBattery: true,
     autostart: false, closeToTray: true, rotate: 0, rotateFrom: 'tudo', city: null,
   },
 };
+let extras = null;
 let state, manualPause = false, quitting = false, ui = null, tray = null;
 const walls = new Map(); // chave do monitor -> { win, paused }
 let saveTimer;
@@ -49,7 +51,7 @@ function loadState() {
   try { s = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) {
     if (e.code !== 'ENOENT') try { fs.copyFileSync(FILE, FILE + '.quebrado'); } catch {}
   }
-  state = { ...structuredClone(DEFAULTS), ...s, settings: { ...DEFAULTS.settings, ...(s.settings || {}) } };
+  state = { ...structuredClone(DEFAULTS), ...s, dock: { ...DEFAULTS.dock, ...(s.dock || {}) }, cursors: { ...structuredClone(DEFAULTS.cursors), ...(s.cursors || {}) }, settings: { ...DEFAULTS.settings, ...(s.settings || {}) } };
 }
 function flush() {
   clearTimeout(saveTimer); saveTimer = null;
@@ -68,7 +70,7 @@ function changed() {
 const displays = () => screen.getAllDisplays()
   .sort((a, b) => a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y)
   .map((d, i) => ({ key: String(d.id), n: i + 1, primary: d.id === screen.getPrimaryDisplay().id, bounds: d.bounds, px: { w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) } }));
-const snapshot = () => ({ ...state, displays: displays(), paused: manualPause, version: app.getVersion(), windows: win32.isWin, weather });
+const snapshot = () => ({ ...state, displays: displays(), paused: manualPause, version: app.getVersion(), windows: win32.isWin, weather, music: extras?.music() });
 function resolve(id) {
   if (!id) return null;
   if (id.startsWith('s:')) return { id, type: 'scene', scene: id.slice(2) };
@@ -79,7 +81,7 @@ function wallView(key) {
   const m = state.monitors[key] || {};
   const { volume, fps, quality } = state.settings;
   const first = displays().find((d) => state.monitors[d.key]?.wp)?.key;
-  return { wp: resolve(m.wp), pos: m.pos || null, widgets: state.widgets[key] || [], weather, settings: { volume: key === first ? volume : 0, fps, quality } };
+  return { wp: resolve(m.wp), pos: m.pos || null, widgets: state.widgets[key] || [], weather, music: extras?.music(), settings: { volume: key === first ? volume : 0, fps, quality } };
 }
 
 // ---------- janelas de wallpaper ----------
@@ -190,7 +192,7 @@ function apply(id, key) {
   }
   changed(); syncWalls();
 }
-const SCENE_IDS = [...fs.readFileSync(path.join(SRC, 'scenes.js'), 'utf8').matchAll(/\{ id: '([a-z-]+)'/g)].map((m) => 's:' + m[1]);
+const SCENE_IDS = ['scenes-dark.js', 'scenes.js'].flatMap((f) => [...fs.readFileSync(path.join(SRC, f), 'utf8').matchAll(/(?:\{ id: |^  S\()'([a-z-]+)'/gm)]).map((m) => 's:' + m[1]);
 function shuffle() {
   const all = [...SCENE_IDS, ...state.library.map((x) => x.id)];
   const favs = state.favorites.filter(resolve);
@@ -205,6 +207,14 @@ function setRotate() {
   clearInterval(rotateTimer);
   if (state.settings.rotate > 0) rotateTimer = setInterval(() => { if (!manualPause) shuffle(); }, state.settings.rotate * 60000);
 }
+function addFile(p, title) {
+  const ext = path.extname(p).slice(1).toLowerCase(), type = Object.keys(TYPES).find((k) => TYPES[k].includes(ext));
+  const id = 'u:' + crypto.randomUUID(), file = id.slice(2) + '.' + ext;
+  fs.copyFileSync(p, path.join(LIB, file));
+  state.library.unshift({ id, type, title: String(title).slice(0, 80), file, at: Date.now() });
+  changed();
+  return id;
+}
 function importPaths(paths) {
   const added = [], failed = [];
   for (const p of paths) {
@@ -212,14 +222,9 @@ function importPaths(paths) {
       const ext = path.extname(p).slice(1).toLowerCase();
       const type = Object.keys(TYPES).find((k) => TYPES[k].includes(ext));
       if (!type || !fs.statSync(p).isFile()) { failed.push(path.basename(p)); continue; }
-      const id = 'u:' + crypto.randomUUID();
-      const file = id.slice(2) + '.' + ext;
-      fs.copyFileSync(p, path.join(LIB, file));
-      const it = { id, type, title: path.basename(p, path.extname(p)).slice(0, 80), file, at: Date.now() };
-      state.library.unshift(it); added.push(it);
+      added.push(addFile(p, path.basename(p, path.extname(p))));
     } catch (e) { log('importar', e); failed.push(path.basename(String(p))); }
   }
-  if (added.length) changed();
   return { added: added.length, failed };
 }
 function removeItem(id) {
@@ -233,7 +238,7 @@ function removeItem(id) {
 }
 
 const num = (v, a, b, d) => (Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : d);
-const WTYPES = ['relogio', 'data', 'calendario', 'nota', 'clima', 'sistema'];
+const WTYPES = ['relogio', 'data', 'calendario', 'nota', 'clima', 'sistema', 'musica', 'bateria', 'saudacao'];
 const API = {
   get: () => snapshot(),
   apply: (id, key) => apply(id ? String(id) : null, String(key)),
@@ -251,7 +256,7 @@ const API = {
       id: String(w.id).slice(0, 40), type: w.type, x: num(w.x, 0, 100, 50), y: num(w.y, 0, 100, 50), s: num(w.s, 0.4, 3, 1),
       tone: w.tone === 'escuro' ? 'escuro' : 'claro', plate: !!w.plate, text: String(w.text || '').slice(0, 400),
     }));
-    changed(); updateWeather();
+    changed(); updateWeather(); extras.syncMusic();
   },
   settings: (p) => {
     const s = state.settings, d = DEFAULTS.settings;
@@ -322,7 +327,7 @@ function guard(win) {
 }
 
 // ---------- janela principal e bandeja ----------
-const BAR = { claro: { color: '#e4e6e7', symbolColor: '#17181c', height: 44 }, escuro: { color: '#1b1d21', symbolColor: '#f0f1f2', height: 44 } };
+const BAR = { claro: { color: '#e4e6e7', symbolColor: '#17181c', height: 44 }, escuro: { color: '#101114', symbolColor: '#f0f1f2', height: 44 } };
 const bar = () => BAR[state.settings.theme] || BAR.claro;
 function overlay() { if (ui && win32.isWin) { ui.setTitleBarOverlay(bar()); ui.setBackgroundColor(bar().color); } }
 const icon = () => nativeImage.createFromPath(path.join(SRC, 'icon.png'));
@@ -368,6 +373,16 @@ app.whenReady().then(() => {
     if (e.sender !== ui?.webContents || e.senderFrame !== ui.webContents.mainFrame || !Object.hasOwn(API, name)) throw new Error('negado');
     return API[name](...args);
   });
+  ipcMain.handle('dock', (e, name, ...args) => {
+    if (!extras?.owns(e.sender) || e.senderFrame !== e.sender.mainFrame || !Object.hasOwn(extras.DOCK_API, name)) throw new Error('negado');
+    return extras.DOCK_API[name](...args);
+  });
+  extras = require('./extras')({
+    S: () => state, log, changed, flush, guard, addFile, shuffle, openUI, ui: () => ui, lib: () => LIB,
+    toast: (m) => { if (ui && !ui.isDestroyed()) ui.webContents.send('toast', m); },
+    onMusic: () => changed(),
+  });
+  Object.assign(API, extras.API);
   tray = new Tray(icon().resize({ width: 32, height: 32 }));
   tray.setToolTip('Moldura');
   tray.on('click', openUI);

@@ -8,7 +8,12 @@ if (isWin) {
   const u = koffi.load('user32.dll');
   koffi.struct('POINT', { x: 'int32_t', y: 'int32_t' });
   koffi.struct('RECT', { left: 'int32_t', top: 'int32_t', right: 'int32_t', bottom: 'int32_t' });
+  const a = koffi.load('advapi32.dll');
   api = {
+    keybd_event: u.func('void __stdcall keybd_event(uint8_t vk, uint8_t scan, uint32_t flags, uintptr_t extra)'),
+    RegGetValueW: a.func('int32_t __stdcall RegGetValueW(intptr_t k, str16 sub, str16 val, uint32_t flags, _Out_ uint32_t *type, _Out_ uint16_t *buf, _Inout_ uint32_t *cb)'),
+    RegSetKeyValueW: a.func('int32_t __stdcall RegSetKeyValueW(intptr_t k, str16 sub, str16 val, uint32_t type, const uint16_t *buf, uint32_t cb)'),
+    RegDeleteKeyValueW: a.func('int32_t __stdcall RegDeleteKeyValueW(intptr_t k, str16 sub, str16 val)'),
     FindWindowExW: u.func('intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, str16 cls, str16 title)'),
     SendMessageTimeoutW: u.func('intptr_t __stdcall SendMessageTimeoutW(intptr_t h, uint32_t msg, uintptr_t w, intptr_t l, uint32_t flags, uint32_t ms, _Out_ uintptr_t *res)'),
     GetWindowLongPtrW: u.func('intptr_t __stdcall GetWindowLongPtrW(intptr_t h, int i)'),
@@ -107,4 +112,27 @@ function restoreDesktop() {
   if (api.SystemParametersInfoW(0x73, 520, buf, 0)) api.SystemParametersInfoW(0x14, 0, buf, 0);
 }
 
-module.exports = { isWin, attach, isAttached, foreground, restoreDesktop };
+const HKCU = -2147483647, CUR = 'Control Panel\\Cursors';
+function readReg(sub, val) { // null = não existe
+  const buf = new Uint16Array(2048), cb = [4096], type = [0];
+  if (api.RegGetValueW(HKCU, sub, val, 0x1000ffff, type, buf, cb) !== 0) return null;
+  let n = cb[0] >> 1; while (n && !buf[n - 1]) n--;
+  return { type: type[0], text: String.fromCharCode(...buf.subarray(0, n)) };
+}
+function writeReg(sub, val, v) {
+  if (!v) return api.RegDeleteKeyValueW(HKCU, sub, val);
+  const b = new Uint16Array(v.text.length + 1);
+  for (let i = 0; i < v.text.length; i++) b[i] = v.text.charCodeAt(i);
+  const e = api.RegSetKeyValueW(HKCU, sub, val, v.type, b, b.length * 2);
+  if (e) throw new Error('registro ' + e);
+}
+const readCursors = (roles) => Object.fromEntries(['', ...roles].map((r) => [r, readReg(CUR, r)]));
+function writeCursors(map) {
+  for (const [r, v] of Object.entries(map)) writeReg(CUR, r, v);
+  api.SystemParametersInfoW(0x57, 0, null, 0);
+}
+const steamPath = () => (isWin ? readReg('Software\\Valve\\Steam', 'SteamPath')?.text : null);
+const VK = { tocar: 0xb3, proxima: 0xb0, anterior: 0xb1 };
+function mediaKey(k) { if (isWin && VK[k]) { api.keybd_event(VK[k], 0, 1, 0); api.keybd_event(VK[k], 0, 3, 0); } }
+
+module.exports = { readCursors, writeCursors, steamPath, mediaKey, isWin, attach, isAttached, foreground, restoreDesktop };

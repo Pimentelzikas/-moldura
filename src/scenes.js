@@ -1,3 +1,4 @@
+import { DARK } from './scenes-dark.js';
 // Coleção original: cada quadro é um shader pequeno, desenhado ao vivo.
 const HEAD = `precision highp float;
 uniform vec2 r; uniform float t;
@@ -18,7 +19,7 @@ vec3 img(vec2 uv,vec2 p){float T=t*.16+${s};float e=.004;float v=hf(p,T);vec3 n=
  vec3 L=normalize(vec3(-.45,.65,.62));float d=max(dot(n,L),0.);float sp=pow(max(dot(n,normalize(L+vec3(0.,0.,1.))),0.),22.);
  vec3 c=mix(${a},${b},smoothstep(.0,.95,d)*(.72+.28*v));c+=${c}*sp*.34;return c*(1.-.24*dot(p,p));}`;
 
-export const SCENES = [
+export const SCENES = [...DARK,
   { id: 'persiana', title: 'Persiana, 16h', cat: 'Luz', glsl: `
 vec3 img(vec2 uv,vec2 p){vec3 wall=mix(vec3(.60,.47,.40),vec3(.70,.57,.48),uv.y);
  float sway=sin(t*.11)*.03;vec2 q=p;q.x+=q.y*.42+sway;q.y+=q.x*.16;
@@ -89,7 +90,7 @@ vec3 img(vec2 uv,vec2 p){vec2 q=p;float n=fbm(vec2(p.x*2.,1.5));vec3 sand=mix(ve
  c=mix(c,sea,smoothstep(0.,.02,d)*(.55+.45*smoothstep(0.,.14,d)));float foam=smoothstep(.035,.0,abs(d-.012))*smoothstep(.25,.6,ns(p*vec2(28.,40.)+t*.3)+.3);
  float f2=smoothstep(.02,.0,abs(d-.12-.03*ns(vec2(p.x*6.,t*.12))))*smoothstep(.42,.75,fbm(p*22.));return mix(c,vec3(.98),clamp(foam+f2*.7,0.,1.));}` },
 ];
-export const CATS = ['Luz', 'Abstrato', 'Paisagem', 'Cidade', 'Noite'];
+export const CATS = ['Dark', 'Luz', 'Abstrato', 'Paisagem', 'Cidade', 'Noite'];
 const byId = new Map(SCENES.map((s) => [s.id, s]));
 export const scene = (id) => byId.get(id);
 
