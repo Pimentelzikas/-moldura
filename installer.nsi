@@ -5,7 +5,9 @@ Unicode true
   !define VERSION "0.0.0"
 !endif
 !define UN "Software\Microsoft\Windows\CurrentVersion\Uninstall\Moldura"
-Name "Moldura"
+; O app agora se chama Vitral. A pasta, o .exe e a chave de desinstalação mantêm o nome antigo
+; para quem já tem instalado atualizar por cima sem perder nada.
+Name "Vitral"
 OutFile "dist\Moldura-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Moldura"
 RequestExecutionLevel user
@@ -13,7 +15,7 @@ SetCompressor /SOLID lzma
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Moldura.exe"
-!define MUI_FINISHPAGE_RUN_TEXT "Abrir a Moldura"
+!define MUI_FINISHPAGE_RUN_TEXT "Abrir o Vitral"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -34,9 +36,11 @@ Section
   SetOutPath "$INSTDIR"
   File /r "dist\Moldura\*"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
-  CreateShortcut "$SMPROGRAMS\Moldura.lnk" "$INSTDIR\Moldura.exe"
-  CreateShortcut "$DESKTOP\Moldura.lnk" "$INSTDIR\Moldura.exe"
-  WriteRegStr HKCU "${UN}" "DisplayName" "Moldura"
+  Delete "$SMPROGRAMS\Moldura.lnk"
+  Delete "$DESKTOP\Moldura.lnk"
+  CreateShortcut "$SMPROGRAMS\Vitral.lnk" "$INSTDIR\Moldura.exe"
+  CreateShortcut "$DESKTOP\Vitral.lnk" "$INSTDIR\Moldura.exe"
+  WriteRegStr HKCU "${UN}" "DisplayName" "Vitral"
   WriteRegStr HKCU "${UN}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\Moldura.exe"
   WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
@@ -62,6 +66,8 @@ Section Uninstall
   !insertmacro FecharMoldura
   Delete "$SMPROGRAMS\Moldura.lnk"
   Delete "$DESKTOP\Moldura.lnk"
+  Delete "$SMPROGRAMS\Vitral.lnk"
+  Delete "$DESKTOP\Vitral.lnk"
   DeleteRegKey HKCU "${UN}"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "app.moldura.desktop"
   RMDir /r "$INSTDIR"

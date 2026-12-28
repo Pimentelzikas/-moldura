@@ -28,11 +28,12 @@ export function createExplore({ h, icon, call, toast, apply, getState }) {
   }
 
   const libOf = (id) => getState().library.find((x) => x.wh === id);
-  const title = (it) => `${ex.q || cats.find((c) => c.id === ex.cat)?.name || 'Wallpaper'} ${it.id}`;
+  // nome bonito para a galeria: a busca ou a categoria, sem o código do site
+  const title = () => (ex.q || cats.find((c) => c.id === ex.cat)?.name || 'Wallpaper').replace(/^./, (c) => c.toUpperCase());
 
   async function get(it) {
     busy.add(it.id); mark();
-    const r = await call('download', it.id, title(it)).catch(() => ({ error: 'Não consegui baixar.' }));
+    const r = await call('download', it.id, title()).catch(() => ({ error: 'Não consegui baixar.' }));
     busy.delete(it.id); mark();
     if (r.error) toast(r.error);
     return r.ok;

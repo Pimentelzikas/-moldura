@@ -43,11 +43,20 @@ module.exports = (ctx) => {
     return (apps = [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
   }
   const icons = new Map();
+  let generic; // o ícone "de programa qualquer" do Windows: melhor mostrar a inicial do que ele
+  const fileIcon = async (file) => { try { return (await app.getFileIcon(file, { size: 'large' })).toDataURL(); } catch { return null; } };
   async function iconOf(a) {
     if (!a?.icon) return null;
-    if (!icons.has(a.icon)) { try { icons.set(a.icon, (await app.getFileIcon(a.icon, { size: 'large' })).toDataURL()); } catch { icons.set(a.icon, null); } }
+    if (a.icon.toLowerCase() === process.execPath.toLowerCase()) return ownIcon();
+    if (!icons.has(a.icon)) {
+      if (generic === undefined) generic = win32.isWin ? await fileIcon(path.join(os.tmpdir(), 'sem-icone-nenhum.exe')) : null;
+      const url = await fileIcon(a.icon);
+      icons.set(a.icon, url === generic ? null : url);
+    }
     return icons.get(a.icon);
   }
+  let own = null;
+  const ownIcon = () => (own ||= nativeImage.createFromPath(path.join(SRC, 'icon.png')).resize({ width: 64, height: 64, quality: 'best' }).toDataURL());
   const custom = (id) => (id.startsWith('f:') ? { id, name: path.basename(id.slice(2)).replace(/\.(exe|lnk)$/i, ''), open: id.slice(2), icon: id.slice(2) } : null);
   const findApp = async (id) => (S().dock.pins.includes(id) && custom(id)) || (await listApps()).find((a) => a.id === id);
   async function openApp(id) {
@@ -61,11 +70,22 @@ module.exports = (ctx) => {
   // ---- dock e barra ----
   let dock = null, menu = null, hidden = false, music = { title: '', artist: '', playing: false };
   let wins = [], winSig = '', stats = null, barWin = false;
-  const DH = 96, BH = 48;
+  const DH = 96, BH = 52;
+  let placed = '';
+  const layoutKey = () => S().dock.pos + (S().dock.hideBar ? ':sozinha' : '');
   const isBar = () => S().dock.mode === 'barra';
-  const dockItems = async () => Promise.all(S().dock.pins.map(async (id) => { const a = await findApp(id); return a && { id, name: a.name, icon: await iconOf(a) }; })).then((l) => l.filter(Boolean));
+  const dockItems = async () => Promise.all(S().dock.pins.map(async (id) => { const a = await findApp(id); return a && { id, name: a.name, icon: await iconOf(a), exe: /\.exe$/i.test(a.icon || '') ? a.icon : '' }; })).then((l) => l.filter(Boolean));
+  const hosted = new Map();
+  function realExe(w) {
+    if (!/\\applicationframehost\.exe$/i.test(w.exe)) return w.exe;
+    if (!hosted.get(w.h)) { if (hosted.size > 200) hosted.clear(); try { hosted.set(w.h, win32.hostedExe(w.h)); } catch (e) { log('janelas', e); } }
+    return hosted.get(w.h) || ''; // sem o programa real, cada app da Loja fica separado
+  }
   async function windowItems() {
-    return Promise.all(wins.map(async (w) => ({ h: w.h, title: w.title, active: w.active, name: path.basename(w.exe || w.title, '.exe'), icon: w.exe ? await iconOf({ icon: w.exe }) : null })));
+    return Promise.all(wins.map(async (w) => {
+      const exe = realExe(w), mine = exe.toLowerCase() === process.execPath.toLowerCase();
+      return { h: w.h, title: w.title, active: w.active, exe, name: mine ? 'Vitral' : exe ? path.basename(exe, '.exe') : w.title, icon: exe ? await iconOf({ icon: exe }) : null };
+    }));
   }
   const dockView = async () => {
     const d = S().dock;
@@ -79,15 +99,24 @@ module.exports = (ctx) => {
       let r = null;
       if (win32.isWin) {
         const b = screen.dipToScreenRect(null, d.bounds);
-        try { const p = win32.appbar(dock, S().dock.pos, { ...b, bar: Math.round(BH * d.scaleFactor) }); if (p) r = screen.screenToDipRect(null, p); } catch (e) { log('barra', e); }
+        try { const p = win32.appbar(dock, S().dock.pos, { ...b, bar: Math.round(BH * d.scaleFactor) }, !!S().dock.hideBar); if (p) r = screen.screenToDipRect(null, p); } catch (e) { log('barra', e); }
         barWin = !!r;
       }
+      placed = layoutKey();
       dock.setBounds(r || { x: d.bounds.x, y: top ? d.bounds.y : d.bounds.y + d.bounds.height - BH, width: d.bounds.width, height: BH });
     } else {
       const a = d.workArea, w = Math.min(a.width, 240 + S().dock.pins.length * 58 + (music.title ? 268 : 0));
       const top = S().dock.pos === 'cima';
       dock.setBounds({ x: Math.round(a.x + (a.width - w) / 2), y: top ? a.y : a.y + a.height - DH, width: w, height: DH });
     }
+  }
+  // O Windows demora um instante para liberar o espaço da barra dele: confere o lugar de novo depois.
+  function settle() {
+    for (const ms of [1000, 3000]) setTimeout(() => { if (dock && !dock.isDestroyed() && isBar()) placeDock(); }, ms);
+  }
+  function replaceBar() {
+    try { if (barWin) win32.appbarRemove(dock); } catch (e) { log('barra', e); }
+    barWin = false; placeDock(); settle();
   }
   async function pushDock(move = true) {
     if (!dock || dock.isDestroyed()) return;
@@ -106,10 +135,14 @@ module.exports = (ctx) => {
   function syncDock() {
     syncTaskbar(); // primeiro a barra do Windows, para a área livre já estar certa
     if (!S().dock.on) return closeDock();
-    if (dock) return pushDock();
+    if (dock) {
+      // ligar ou desligar "esconder a barra do Windows" muda onde a nossa fica
+      if (isBar() && placed !== layoutKey()) replaceBar();
+      return pushDock();
+    }
     const w = dock = small('dock.html', { width: 400, height: isBar() ? BH : DH, minHeight: 1, focusable: false, alwaysOnTop: true, thickFrame: false, roundedCorners: !isBar() });
     w.setAlwaysOnTop(true, 'pop-up-menu'); hidden = false;
-    w.webContents.on('did-finish-load', async () => { await pushDock(); if (!w.isDestroyed()) w.showInactive(); });
+    w.webContents.on('did-finish-load', async () => { await pushDock(); if (!w.isDestroyed()) w.showInactive(); if (isBar()) settle(); });
     w.on('closed', () => { if (dock === w) { dock = null; barWin = false; } });
     menu = small('menu.html', { width: 620, height: 560, alwaysOnTop: true });
     const m = menu;
@@ -242,7 +275,7 @@ module.exports = (ctx) => {
     } else map = S().cursors.packs.find((p) => p.id === id)?.map;
     if (!map) return;
     if (!S().cursors.backup) { S().cursors.backup = win32.readCursors(ROLES); ctx.flush(); } // guarda o original antes de mexer
-    const reg = { '': { type: 1, text: 'Moldura' } };
+    const reg = { '': { type: 1, text: 'Vitral' } };
     for (const r of ROLES) reg[r] = map[r] ? { type: 2, text: map[r] } : S().cursors.backup[r];
     win32.writeCursors(reg); S().cursors.on = id; changed();
   }
@@ -342,11 +375,16 @@ module.exports = (ctx) => {
     engineImport: (ns) => { const l = engineList().items.filter((x) => ns.includes(x.n)); let k = 0; for (const x of l) try { addFile(x.file, x.title); k++; } catch (e) { log('wallpaper engine', e); } return k; },
   };
   const DOCK_API = {
-    open: openApp, menu: toggleMenu, media: (k) => win32.mediaKey(k), activate: (h) => { if (wins.some((w) => w.h === String(h))) win32.activate(String(h)); }, moldura: () => ctx.openUI(), shuffle: () => ctx.shuffle(), hide: () => menu?.hide(), apps: API.apps, icon: API.icon,
+    open: openApp, menu: toggleMenu, media: (k) => win32.mediaKey(k), panel: (k) => win32.systemPanel(String(k)), activate: (h) => { if (wins.some((w) => w.h === String(h))) win32.activate(String(h)); }, moldura: () => ctx.openUI(), shuffle: () => ctx.shuffle(), hide: () => menu?.hide(), apps: API.apps, icon: API.icon,
     power: (k) => { const a = { bloquear: ['rundll32.exe', ['user32.dll,LockWorkStation']], reiniciar: ['shutdown.exe', ['/r', '/t', '0']], desligar: ['shutdown.exe', ['/s', '/t', '0']] }[k]; if (a && win32.isWin) run(path.join(SYS, a[0]), a[1]).catch((e) => log('energia', e)); },
   };
   const owns = (wc) => [dock, menu].some((w) => w && !w.isDestroyed() && w.webContents === wc);
-  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => setTimeout(() => { barWin = false; if (dock && !dock.isDestroyed()) { try { win32.appbarRemove(dock); } catch {} placeDock(); pushDock(false); } }, 1200));
+  let relay;
+  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, (_e, _d, what) => {
+    if (what?.every((m) => m === 'workArea')) return; // somos nós mesmos reservando espaço: reagir aqui vira um laço
+    clearTimeout(relay);
+    relay = setTimeout(() => { if (dock && !dock.isDestroyed()) { replaceBar(); pushDock(false); } }, 1200);
+  });
   app.on('will-quit', () => { mp?.kill(); globalShortcut.unregisterAll(); });
   syncDock(); syncMusic(); syncIcons();
   return { API, DOCK_API, owns, syncMusic, music: () => music, refreshDock: () => pushDock(false) };

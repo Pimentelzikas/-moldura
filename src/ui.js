@@ -73,7 +73,7 @@ function more(it) {
   const inp = h('input', { type: 'text', value: it.title, maxlength: 80, 'aria-label': 'Nome', style: 'width:100%;margin-top:10px' });
   ask('Editar wallpaper', inp, [
     h('button', { class: 'btn pri', onclick: () => { call('rename', it.id, inp.value); closeDlg(); } }, 'Salvar nome'),
-    h('button', { class: 'btn', onclick: () => ask(`Remover "${it.title}"?`, h('p', {}, 'Sai da Moldura. O arquivo original no seu computador continua onde está.'), [h('button', { class: 'btn pri', onclick: () => { call('remove', it.id); closeDlg(); } }, 'Remover'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancelar')]) }, 'Remover'),
+    h('button', { class: 'btn', onclick: () => ask(`Remover "${it.title}"?`, h('p', {}, 'Sai do Vitral. O arquivo original no seu computador continua onde está.'), [h('button', { class: 'btn pri', onclick: () => { call('remove', it.id); closeDlg(); } }, 'Remover'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancelar')]) }, 'Remover'),
     h('button', { class: 'btn', onclick: closeDlg }, 'Cancelar')]);
 }
 function imported(r) { if (!r) return; if (r.added) { cat = 'Meus'; view = 'galeria'; render(); } toast((r.added ? `${r.added} ${r.added > 1 ? 'adicionados' : 'adicionado'}.` : '') + (r.failed.length ? ` Não deu para usar: ${r.failed.slice(0, 3).join(', ')}` : '')); }
@@ -103,13 +103,13 @@ function galeria() {
   const d = curMon(), id = S.monitors[d.key]?.wp;
   const fr = h('div', { class: 'frame' }, h('div'));
   const shown = id || 's:ronin';
-  stage = new Stage(fr.firstChild, { preview: true }); stage.set(id ? viewOf(d.key) : { ...viewOf(d.key), wp: wpOf(shown), widgets: [] }); stage.pause(S.paused);
+  stage = new Stage(fr.firstChild, { preview: true }); stage.set({ ...viewOf(d.key), wp: wpOf(shown), widgets: [] }); stage.pause(S.paused);
   const holder = h('div', {}, gridKids());
-  return [h('section', { class: 'hero' }, fr, h('div', {}, h('h2', {}, titleOf(shown)), h('p', {}, id ? (S.paused ? 'Pausado na sua tela.' : 'Na sua tela agora.') : 'Sozinho debaixo da lua de sangue. Um bom começo.'),
+  return [h('section', { class: 'hero' }, fr, h('div', { class: 'over' }, h('small', {}, id ? (S.paused ? 'Pausado na sua tela' : 'Na sua tela agora') : 'Um bom começo'), h('h2', {}, titleOf(shown)),
     h('div', { class: 'row' }, id ? [h('button', { class: 'btn pri', onclick: () => call('shuffle') }, 'Sortear outro'), h('button', { class: 'btn', onclick: () => call('pause', !S.paused) }, S.paused ? 'Retomar' : 'Pausar'), h('button', { class: 'btn', onclick: () => go('setup') }, 'Ajustar na tela')]
       : h('button', { class: 'btn pri', onclick: () => doApply(shown) }, 'Usar este')))),
-  h('div', { class: 'bar' }, ['Tudo', 'Favoritos', 'Meus', ...CATS].map((c) => h('button', { class: 'chip', 'aria-pressed': String(c === cat), onclick: () => { cat = c; render(); } }, c)), h('span', { class: 'sp' }),
-    h('input', { type: 'search', placeholder: 'Buscar', 'aria-label': 'Buscar', value: q, oninput: (e) => { q = e.target.value; holder.replaceChildren(gridKids()); } }), h('button', { class: 'btn', onclick: engine }, 'Wallpaper Engine'), h('button', { class: 'btn', onclick: doImport }, 'Adicionar meus')), holder];
+  h('div', { class: 'bar' }, ['Tudo', 'Favoritos', 'Meus', ...CATS].map((c) => h('button', { class: 'chip', 'aria-pressed': String(c === cat), onclick: () => { cat = c; render(); } }, c)),
+    h('div', { class: 'row tools' }, h('input', { type: 'search', placeholder: 'Buscar', 'aria-label': 'Buscar', value: q, oninput: (e) => { q = e.target.value; holder.replaceChildren(gridKids()); } }), h('button', { class: 'btn', onclick: engine }, 'Wallpaper Engine'), h('button', { class: 'btn', onclick: doImport }, 'Adicionar meus'))), holder];
 }
 
 const WN = { relogio: 'Relógio', data: 'Data', calendario: 'Calendário', saudacao: 'Saudação', clima: 'Clima', musica: 'Música', audio: 'Barras do som', tarefas: 'Tarefas', frase: 'Frase', contagem: 'Contagem', ano: 'Ano', nota: 'Nota', sistema: 'CPU e memória', bateria: 'Bateria' };
@@ -253,7 +253,7 @@ function ajustes() {
   const res = h('div', { class: 'res' }), inp = h('input', { type: 'text', placeholder: 'Nome da cidade', 'aria-label': 'Cidade' });
   const find = async () => { if (!inp.value.trim()) return; try { const l = await call('city', inp.value); res.replaceChildren(...(l.length ? l.map((c) => h('button', { class: 'btn', onclick: () => set({ city: c }) }, `${c.name}, ${c.where}`)) : [h('p', {}, 'Não achei essa cidade. Confira a grafia.')])); } catch { toast('Sem resposta do serviço de clima. Confira a internet e tente de novo.'); } };
   inp.addEventListener('keydown', (e) => e.key === 'Enter' && find());
-  const up = S.update, UP = { procurando: 'Procurando versão nova…', baixando: `Baixando a versão ${up?.version} (${up?.progress}%)`, pronta: `Versão ${up?.version} pronta para instalar.`, atual: 'Você está na versão mais nova.', 'sem-versao': 'Ainda não há versão publicada para baixar.', erro: up?.msg, ocioso: 'A Moldura confere sozinha de tempos em tempos.' };
+  const up = S.update, UP = { procurando: 'Procurando versão nova…', baixando: `Baixando a versão ${up?.version} (${up?.progress}%)`, pronta: `Versão ${up?.version} pronta para instalar.`, atual: 'Você está na versão mais nova.', 'sem-versao': 'Ainda não há versão publicada para baixar.', erro: up?.msg, ocioso: 'O Vitral confere sozinho de tempos em tempos.' };
   return h('div', { class: 'set' }, h('h2', {}, 'Ajustes'),
     h('section', {}, h('h3', {}, 'Atualização'), sw('autoUpdate', 'Atualizar sozinho', 'Baixa a versão nova em segundo plano e instala quando a janela está fechada e o PC parado.'),
       opt(`Versão ${S.version}`, up ? UP[up.state] || '' : 'Só no app instalado no Windows.', up?.state === 'pronta' ? h('button', { class: 'btn pri', onclick: () => call('updateInstall') }, 'Reiniciar e atualizar') : h('div', { class: 'row' }, up?.state === 'erro' && h('button', { class: 'lk', onclick: () => call('updatePage') }, 'Baixar pelo navegador'), h('button', { class: 'btn', disabled: !up || ['procurando', 'baixando'].includes(up.state), onclick: () => call('updateCheck') }, 'Verificar agora')))),
@@ -262,7 +262,7 @@ function ajustes() {
       pick('fps', 'Fluidez', 'Vale para os quadros da coleção. Menos quadros, menos uso da placa de vídeo.', [[15, 'Leve (15 fps)'], [30, 'Normal (30 fps)'], [60, 'Máxima (60 fps)']], true), pick('quality', 'Nitidez', null, [[.5, 'Leve'], [.75, 'Normal'], [1, 'Máxima']], true)),
     h('section', {}, h('h3', {}, 'Som'), opt('Volume dos vídeos', 'Em zero, os wallpapers ficam mudos.', h('input', { type: 'range', min: 0, max: 100, value: s.volume, 'aria-label': 'Volume', onchange: (e) => set({ volume: +e.target.value }) }))),
     h('section', {}, h('h3', {}, 'Clima'), opt(s.city ? s.city.name : 'Nenhuma cidade', 'Usada só para buscar a previsão no Open-Meteo.', h('div', {}, h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: find }, 'Buscar')), res))),
-    h('section', {}, h('h3', {}, 'App'), pick('theme', 'Aparência', null, [['claro', 'Clara'], ['escuro', 'Escura']]), sw('autostart', 'Abrir com o Windows', 'Seu wallpaper volta sozinho ao ligar o computador.'), sw('closeToTray', 'Fechar mantém o wallpaper', 'O X esconde a janela. A Moldura continua perto do relógio.'),
+    h('section', {}, h('h3', {}, 'App'), pick('theme', 'Aparência', null, [['claro', 'Clara'], ['escuro', 'Escura']]), sw('autostart', 'Abrir com o Windows', 'Seu wallpaper volta sozinho ao ligar o computador.'), sw('closeToTray', 'Fechar mantém o wallpaper', 'O X esconde a janela. O Vitral continua perto do relógio.'),
       opt('Pasta de dados', 'Onde ficam os wallpapers baixados.', h('button', { class: 'btn', onclick: () => call('folder') }, 'Abrir pasta'))));
 }
 async function engine() {
@@ -284,8 +284,9 @@ function dockV() {
   const set = (p) => call('dockSet', p);
   const chips = (label, key, options) => h('div', { class: 'opt' }, h('div', {}, h('b', {}, label)), h('div', { class: 'chips' }, options.map(([v, l]) => h('button', { class: 'chip', 'aria-pressed': String(d[key] === v), onclick: () => set({ [key]: v }) }, l))));
   const sw = (label, desc, on, fn) => h('div', { class: 'opt' }, h('div', {}, h('b', {}, label), desc && h('p', {}, desc)), h('input', { type: 'checkbox', class: 'sw', 'aria-label': label, checked: on, onchange: (e) => fn(e.target.checked) }));
-  const SHOW = [['janelas', 'Janelas abertas'], ['musica', 'Música'], ['volume', 'Volume'], ['clima', 'Clima'], ['sistema', 'CPU e memória'], ['data', 'Data']];
-  const winBar = h('section', { class: 'winbar' });
+  const SHOW = [['janelas', 'Janelas abertas'], ['nomes', 'Nomes das janelas'], ['musica', 'Música'], ['volume', 'Volume'], ['clima', 'Clima'], ['sistema', 'CPU e memória'], ['data', 'Data']];
+  const FORMATS = [['dock', 'Dock flutuante', 'Ícones soltos no rodapé. Some quando uma janela está maximizada.'], ['barra', 'Barra de tarefas', 'Largura toda, com apps no centro, música e relógio.']];
+  const winBar = h('section', { class: 'winbar box' });
   const drawWinBar = (t) => {
     const pick = (k, label, desc, options) => h('div', { class: 'opt' }, h('div', {}, h('b', {}, label), desc && h('p', {}, desc)), h('select', { 'aria-label': label, onchange: async (e) => { try { drawWinBar(await call('taskbarSet', k, +e.target.value)); } catch { toast('O Windows não deixou mudar isso.'); } } }, options.map(([v, l]) => { const o = h('option', { value: v }, l); o.selected = +t[k] === v; return o; })));
     winBar.replaceChildren(h('h3', {}, 'Barra do Windows'), h('p', { class: 'note' }, 'Para quem prefere continuar com a barra original, só mais limpa.'),
@@ -295,19 +296,20 @@ function dockV() {
       pick('autohide', 'Esconder automaticamente', 'A barra só aparece quando o mouse encosta embaixo.', [[0, 'Não'], [1, 'Sim']]));
   };
   call('taskbar').then(drawWinBar);
-  return [h('h2', {}, 'Barra e dock'), h('p', { class: 'note' }, 'Escolha um dock flutuante ou uma barra de tarefas completa, com apps, janelas abertas, música e relógio.'), onlyWin(),
-    h('div', { class: 'row', style: 'margin:16px 0' }, h('button', { class: 'btn' + (d.on ? '' : ' pri'), onclick: () => set({ on: !d.on }) }, d.on ? 'Desligar' : 'Ligar')),
-    h('div', { class: 'set' }, chips('Formato', 'mode', [['dock', 'Dock flutuante'], ['barra', 'Barra de tarefas']]), chips('Posição', 'pos', [['baixo', 'Embaixo'], ['cima', 'Em cima']]), chips('Visual', 'style', [['vidro', 'Vidro'], ['solido', 'Sólido'], ['claro', 'Claro'], ['limpo', 'Transparente']]),
-      sw('Esconder a barra do Windows', 'Fica só a da Moldura. Ela volta sozinha se você desligar ou fechar o app.', d.hideBar, (v) => set({ hideBar: v })),
+  return [h('div', { class: 'head' }, h('h2', {}, 'Barra e dock'), h('span', { class: 'sp' }), h('button', { class: 'btn' + (d.on ? '' : ' pri'), onclick: () => set({ on: !d.on }) }, d.on ? 'Desligar' : 'Ligar')), onlyWin(),
+    h('div', { class: 'formats' }, FORMATS.map(([v, l, t]) => h('button', { class: 'format', 'aria-pressed': String(d.mode === v), onclick: () => set({ mode: v }) }, h('div', { class: 'mock ' + v }, [1, 2, 3, 4, 5].map(() => h('i'))), h('b', {}, l), h('p', {}, t)))),
+    bar && d.on && !d.hideBar && h('p', { class: 'aviso' }, 'A barra do Windows continua aparecendo, e a do Vitral fica logo acima dela. Ligue “Esconder a barra do Windows” para a sua ficar no rodapé.'),
+    h('div', { class: 'set box' }, chips('Posição', 'pos', [['baixo', 'Embaixo'], ['cima', 'Em cima']]), chips('Visual', 'style', [['vidro', 'Vidro'], ['solido', 'Sólido'], ['claro', 'Claro'], ['limpo', 'Transparente']]),
+      sw('Esconder a barra do Windows', 'Fica só a do Vitral. A do Windows volta sozinha se você desligar ou fechar o app.', d.hideBar, (v) => set({ hideBar: v })),
       bar && h('div', { class: 'opt' }, h('div', {}, h('b', {}, 'Mostrar na barra')), h('div', { class: 'chips' }, SHOW.map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': String(d.show[k]), onclick: () => set({ show: { [k]: !d.show[k] } }) }, l))))),
-    h('div', { class: 'two', style: 'margin-top:28px' }, h('section', {}, h('h3', {}, 'Fixados'), pins, h('button', { class: 'lk', onclick: () => call('pinFile') }, 'Fixar um arquivo .exe')), h('section', {}, h('h3', {}, 'Seus apps'), h('input', { type: 'search', placeholder: 'Buscar app', 'aria-label': 'Buscar app', value: aq, style: 'width:100%', oninput: (e) => { aq = e.target.value; fill(); } }), list)),
+    h('div', { class: 'two' }, h('section', { class: 'box' }, h('h3', {}, 'Fixados'), pins, h('button', { class: 'lk', onclick: () => call('pinFile') }, 'Fixar um arquivo .exe')), h('section', { class: 'box' }, h('h3', {}, 'Seus apps'), h('input', { type: 'search', placeholder: 'Buscar app', 'aria-label': 'Buscar app', value: aq, style: 'width:100%', oninput: (e) => { aq = e.target.value; fill(); } }), list)),
     h('p', { class: 'note' }, 'Com o dock ou a barra ligados, Ctrl + Alt + Espaço abre o menu com todos os apps.'), h('div', { class: 'set' }, winBar)];
 }
 function cursores() {
   const g = h('div', { class: 'curs' }), c = S.cursors;
   const act = async (f, ok) => { try { await f(); toast(ok); } catch { toast(S.windows ? 'Não consegui trocar o cursor. Veja a pasta de dados em Ajustes.' : 'Só funciona no Windows.'); } };
   call('cursors').then((r) => g.replaceChildren(...r.packs.map((p) => h('article', { class: r.on === p.id ? 'on' : '' }, p.own ? h('div', { class: 'cp' }, `${p.n} cursores`) : h('img', { class: 'cp ' + p.id, src: `cursores/${p.id}/previa.png`, alt: '' }), h('div', { class: 'lab' }, h('div', {}, h('b', {}, p.name), r.on === p.id && h('span', {}, 'Em uso')), p.own && h('button', { class: 'lk', onclick: () => call('cursorRemove', p.id) }, 'Remover'), h('button', { class: 'btn', disabled: r.on === p.id, onclick: () => act(() => call('cursorApply', p.id), 'Cursor trocado no Windows inteiro.') }, 'Usar'))))));
-  return [h('h2', {}, 'Cursores'), h('p', { class: 'note' }, 'Vale para o Windows inteiro e continua mesmo com a Moldura fechada. O seu cursor atual fica guardado para voltar quando quiser.'), onlyWin(),
+  return [h('h2', {}, 'Cursores'), h('p', { class: 'note' }, 'Vale para o Windows inteiro e continua mesmo com o Vitral fechado. O seu cursor atual fica guardado para voltar quando quiser.'), onlyWin(),
     h('div', { class: 'row', style: 'margin:16px 0 26px' }, h('button', { class: 'btn', onclick: async () => { const r = await call('cursorImport'); if (r) toast(r.error || `Pacote importado com ${r.ok} cursores.`); } }, 'Importar pasta com .cur e .ani'), c.on && h('button', { class: 'btn', onclick: () => act(() => call('cursorRestore'), 'Seu cursor antigo voltou.') }, 'Voltar ao meu cursor')), g];
 }
 let pic = null, model = 'foto', busyAI = '', done = null;
@@ -348,7 +350,7 @@ function badge() {
   if (!b.hidden) b.textContent = `Atualizar para ${S.update.version}`;
 }
 function go(v) { view = v; sel = null; $('#view').scrollTop = 0; render(); $('#view').scrollTop = 0; }
-$('#nav').addEventListener('click', (e) => e.target.dataset.v && go(e.target.dataset.v));
+$('#nav').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) go(b.dataset.v); });
 moldura.on('state', (n) => {
   const typing = document.activeElement?.matches?.('textarea,input[type=search],input[type=range],input[type=text],input[type=date],input[type=color]');
   S = n;
