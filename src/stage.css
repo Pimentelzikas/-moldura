@@ -1,0 +1,18 @@
+.stage,#stage{position:absolute;inset:0;overflow:hidden;container-type:size;background:#17181c;font-family:Instrument,sans-serif}
+.layer{position:absolute;inset:0;transition:opacity .9s ease}
+.layer>*{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+.wg{position:absolute;transform:translate(-50%,-50%);font-size:calc(1cqh*var(--s));color:#fff;text-shadow:0 .1em 1.6em rgba(0,0,0,.35);line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.wg.escuro{color:#17181c;text-shadow:0 0 1.6em rgba(255,255,255,.35)}
+.wg.plate{padding:2em 2.4em;background:rgba(18,19,23,.52);border-radius:1.4em;text-shadow:none}
+.wg.escuro.plate{background:rgba(250,250,250,.78)}
+.wg b{font-weight:600}
+.wg .hora{font:600 15em/.86 Bricolage;letter-spacing:-.045em}
+.wg .dia{font:600 7em/.95 Bricolage;letter-spacing:-.03em}.wg .sub{font-size:2.4em;margin-top:.35em;opacity:.9}
+.wg .cal{border-spacing:0;font-size:1.9em;text-align:center}.wg .cal td,.wg .cal th{width:2.1em;height:2.1em;padding:0;font-weight:400}.wg .cal th{opacity:.65;font-size:.8em}
+.wg .cal .hj{background:currentColor;border-radius:50%}.wg .cal .hj span{color:#17181c;font-weight:700}.wg.escuro .cal .hj span{color:#fff}
+.wg .mes{font:600 2.8em Bricolage;margin-bottom:.5em}
+.wg .nota{font-size:2.6em;line-height:1.35;white-space:pre-wrap;max-width:15em;text-align:left}
+.wg .tmp{font:600 9em/.9 Bricolage;letter-spacing:-.04em}
+.wg .sis{display:grid;grid-template-columns:auto 14em 3em;gap:.7em 1em;align-items:center;font-size:2em}.wg .sis i{height:.35em;border-radius:1em;background:color-mix(in srgb,currentColor 28%,transparent);overflow:hidden;display:block}
+.wg .sis i::after{content:'';display:block;height:100%;width:100%;transform-origin:0 0;transform:scaleX(var(--v,0));background:currentColor;transition:transform .8s}
+.wg .sis span{text-align:right}
