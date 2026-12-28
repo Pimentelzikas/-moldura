@@ -60,7 +60,7 @@ function bar(v) {
     vol.onwheel = (e) => dock.call('media', e.deltaY < 0 ? 'mais' : 'menos');
   }
   const right = div('z right', show.musica && media(v),
-    div('tray', btn('k', 'Apps em segundo plano', () => dock.call('pop', 'fundo'), svg('fundo')), vol),
+    div('tray', btn('k', 'Apps em segundo plano', (e) => { const r = e.currentTarget.getBoundingClientRect(); dock.call('pop', 'fundo', r.left + r.width / 2); }, svg('fundo')), vol),
     btn('when', 'Calendário e notificações', () => dock.call('pop', 'data'), clock, date || ''));
   return [left, mid, right];
 }
