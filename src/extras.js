@@ -3,6 +3,7 @@ const { app, BrowserWindow, dialog, screen, shell, nativeImage, net, globalShort
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), os = require('os');
 const { spawn, execFile } = require('child_process');
 const win32 = require('./win32');
+const { packageLogo, packageDir } = require('./appx');
 const SRC = __dirname, SYS = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const PS = path.join(SYS, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
@@ -33,10 +34,10 @@ module.exports = (ctx) => {
     if (win32.isWin) {
       for (const b of [process.env.APPDATA, process.env.ProgramData]) if (b) walk(path.join(b, 'Microsoft', 'Windows', 'Start Menu', 'Programs'));
       try { // apps da Microsoft Store
-        const o = await run(PS, ['-NoProfile', '-NonInteractive', '-Command', "$j=ConvertTo-Json @(Get-StartApps|Select-Object Name,AppID) -Compress;[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($j))"], { timeout: 20000 });
+        const o = await run(PS, ['-NoProfile', '-NonInteractive', '-Command', "$d=@{};Get-AppxPackage|ForEach-Object{$d[$_.PackageFamilyName]=$_.InstallLocation};$j=ConvertTo-Json @(Get-StartApps|ForEach-Object{@{Name=$_.Name;AppID=$_.AppID;Dir=$d[($_.AppID -split '!')[0]]}}) -Compress;[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($j))"], { timeout: 20000 });
         for (const a of JSON.parse(Buffer.from(o.trim(), 'base64').toString('utf8'))) {
           const k = String(a.Name).toLowerCase();
-          if (/![^\\]+$/.test(a.AppID) && !out.has(k)) out.set(k, { id: 's:' + a.AppID, name: String(a.Name), store: a.AppID });
+          if (/![^\\]+$/.test(a.AppID) && !out.has(k)) out.set(k, { id: 's:' + a.AppID, name: String(a.Name), store: a.AppID, dir: a.Dir || '' });
         }
       } catch (e) { log('apps da loja', e); }
     }
@@ -46,14 +47,45 @@ module.exports = (ctx) => {
   let generic; // o ícone "de programa qualquer" do Windows: melhor mostrar a inicial do que ele
   const fileIcon = async (file) => { try { return (await app.getFileIcon(file, { size: 'large' })).toDataURL(); } catch { return null; } };
   async function iconOf(a) {
+    if (a?.dir) { if (!icons.has(a.dir)) icons.set(a.dir, storeIcon(a.dir)); return icons.get(a.dir); }
     if (!a?.icon) return null;
     if (a.icon.toLowerCase() === process.execPath.toLowerCase()) return ownIcon();
     if (!icons.has(a.icon)) {
       if (generic === undefined) generic = win32.isWin ? await fileIcon(path.join(os.tmpdir(), 'sem-icone-nenhum.exe')) : null;
-      const url = await fileIcon(a.icon);
+      const url = storeIcon(packageDir(a.icon)) || (await fileIcon(a.icon));
       icons.set(a.icon, url === generic ? null : url);
     }
     return icons.get(a.icon);
+  }
+  function storeIcon(dir) {
+    const file = dir && packageLogo(dir);
+    if (!file) return null;
+    const img = nativeImage.createFromPath(file);
+    return img.isEmpty() ? null : img.toDataURL();
+  }
+  // Quando o arquivo não tem ícone, pergunta à própria janela. É num PowerShell à parte: a resposta chega depois.
+  const winIcons = new Map();
+  let ip = null;
+  function windowIcon(hwnd, key) {
+    if (winIcons.has(key)) return winIcons.get(key).url;
+    if (!win32.isWin) return null;
+    winIcons.set(key, { url: null, hwnd: String(hwnd) });
+    if (!ip) {
+      const me = ip = spawn(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(SRC, 'icons.ps1'), '-ParentId', String(process.pid)], { windowsHide: true });
+      let buf = '';
+      me.stdout.on('data', (d) => {
+        buf += d; const l = buf.split(/\r?\n/); buf = l.pop();
+        for (const x of l) {
+          const [id, png] = x.trim().split(' '), hit = [...winIcons.values()].find((v) => v.hwnd === id && !v.url);
+          if (hit && png && png !== '-') { hit.url = 'data:image/png;base64,' + png; pushDock(false); }
+        }
+      });
+      me.stderr.on('data', (d) => log('ícones', String(d).slice(0, 600)));
+      const gone = () => { if (ip === me) ip = null; };
+      me.on('error', (e) => { log('ícones', e); gone(); }); me.on('exit', gone); me.stdin.on('error', gone);
+    }
+    ip.stdin.write(String(hwnd) + '\n');
+    return null;
   }
   let own = null;
   const ownIcon = () => (own ||= nativeImage.createFromPath(path.join(SRC, 'icon.png')).resize({ width: 64, height: 64, quality: 'best' }).toDataURL());
@@ -68,7 +100,7 @@ module.exports = (ctx) => {
   }
 
   // ---- dock e barra ----
-  let dock = null, menu = null, hidden = false, music = { title: '', artist: '', playing: false };
+  let dock = null, menu = null, pop = null, popMode = '', hidden = false, music = { title: '', artist: '', playing: false };
   let wins = [], winSig = '', stats = null, barWin = false;
   const DH = 96, BH = 52;
   let placed = '';
@@ -84,7 +116,8 @@ module.exports = (ctx) => {
   async function windowItems() {
     return Promise.all(wins.map(async (w) => {
       const exe = realExe(w), mine = exe.toLowerCase() === process.execPath.toLowerCase();
-      return { h: w.h, title: w.title, active: w.active, exe, name: mine ? 'Vitral' : exe ? path.basename(exe, '.exe') : w.title, icon: exe ? await iconOf({ icon: exe }) : null };
+      const icon = (exe ? await iconOf({ icon: exe }) : null) || windowIcon(w.h, exe || w.h);
+      return { h: w.h, title: w.title, active: w.active, exe, name: mine ? 'Vitral' : exe ? path.basename(exe, '.exe') : w.title, icon };
     }));
   }
   const dockView = async () => {
@@ -130,7 +163,7 @@ module.exports = (ctx) => {
     if (!dock) return;
     globalShortcut.unregister('Control+Alt+Space');
     try { if (barWin) win32.appbarRemove(dock); } catch (e) { log('barra', e); }
-    barWin = false; menu?.destroy(); if (!dock.isDestroyed()) dock.destroy(); dock = menu = null;
+    barWin = false; menu?.destroy(); pop?.destroy(); vp?.kill(); ip?.kill(); winIcons.clear(); if (!dock.isDestroyed()) dock.destroy(); dock = menu = pop = null;
   }
   function syncDock() {
     syncTaskbar(); // primeiro a barra do Windows, para a área livre já estar certa
@@ -148,7 +181,55 @@ module.exports = (ctx) => {
     const m = menu;
     m.on('blur', () => !m.isDestroyed() && m.hide()); m.on('closed', () => { if (menu === m) menu = null; });
     globalShortcut.register('Control+Alt+Space', toggleMenu);
+    pop = small('pop.html', { width: 320, height: 300, alwaysOnTop: true });
+    const p = pop;
+    p.on('blur', () => !p.isDestroyed() && p.hide()); p.on('closed', () => { if (pop === p) pop = null; });
   }
+  // Painel da barra (som, segundo plano, calendário): clicar de novo no mesmo botão fecha.
+  const POP = { som: 268, fundo: 380, data: 380 };
+  function togglePop(mode) {
+    if (!pop || !dock || !Object.hasOwn(POP, mode)) return;
+    if (pop.isVisible() && popMode === mode) return pop.hide();
+    popMode = mode;
+    const a = screen.getPrimaryDisplay().bounds, b = dock.getBounds(), top = S().dock.pos === 'cima';
+    const width = 320, height = POP[mode];
+    pop.setBounds({ x: Math.round(Math.min(a.x + a.width, b.x + b.width) - width - 8), y: Math.round(top ? b.y + b.height + 6 : b.y - height - 6), width, height });
+    pop.webContents.send('pop', mode); pop.show(); pop.focus();
+  }
+
+  // ---- volume (um PowerShell que fica aberto e recebe comandos) ----
+  let vp = null, vq = [];
+  function volume(cmd, value) {
+    if (!win32.isWin || !['get', 'set', 'mute'].includes(cmd)) return Promise.resolve(null);
+    if (!vp) {
+      const me = vp = spawn(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(SRC, 'volume.ps1'), '-ParentId', String(process.pid)], { windowsHide: true });
+      let buf = '';
+      me.stdout.on('data', (d) => {
+        buf += d; const l = buf.split(/\r?\n/); buf = l.pop();
+        for (const x of l) { const [level, muted] = x.trim().split(' '); vq.shift()?.(/^\d+$/.test(level) ? { level: +level, muted: muted === '1' } : null); }
+      });
+      me.stderr.on('data', (d) => log('volume', String(d).slice(0, 600)));
+      const gone = () => { if (vp !== me) return; vp = null; vq.splice(0).forEach((f) => f(null)); };
+      me.on('error', (e) => { log('volume', e); gone(); }); me.on('exit', gone); me.stdin.on('error', gone);
+    }
+    return new Promise((done) => { vq.push(done); vp.stdin.write(`${cmd} ${Math.round(Number(value) || 0)}\n`); });
+  }
+
+  // ---- apps em segundo plano ----
+  let bg = [];
+  async function background() {
+    const skip = new Set([ctx.ui(), dock].filter((w) => w && !w.isDestroyed() && win32.isWin).map((w) => String(win32.handleOf(w))));
+    const shown = new Set(win32.openWindows(skip).map((w) => realExe(w).toLowerCase()));
+    shown.add(process.execPath.toLowerCase());
+    bg = win32.backgroundApps(shown).sort((a, b) => path.basename(a).localeCompare(path.basename(b), 'pt-BR'));
+    return Promise.all(bg.map(async (exe, id) => ({ id, name: path.basename(exe).replace(/\.exe$/i, ''), icon: await iconOf({ icon: exe }) })));
+  }
+  const backgroundOpen = (id) => { if (bg[id]) { pop?.hide(); shell.openPath(bg[id]).then((e) => e && log('abrir', e)); } };
+  const backgroundEnd = (id) => (bg[id] ? run(path.join(SYS, 'taskkill.exe'), ['/IM', path.basename(bg[id]), '/F']).then(() => true, (e) => { log('encerrar', e); return false; }) : false);
+
+  // atalhos para as telas do Windows que a nossa barra não refaz
+  const SETTINGS = { som: 'sound', wifi: 'network-wifi', bluetooth: 'bluetooth', energia: 'powersleep', avisos: 'notifications', hora: 'dateandtime' };
+  const openSettings = (k) => { if (win32.isWin && Object.hasOwn(SETTINGS, k)) { pop?.hide(); shell.openExternal('ms-settings:' + SETTINGS[k]); } };
   function toggleMenu() {
     if (!menu || !dock) return;
     if (menu.isVisible()) return menu.hide();
@@ -375,17 +456,17 @@ module.exports = (ctx) => {
     engineImport: (ns) => { const l = engineList().items.filter((x) => ns.includes(x.n)); let k = 0; for (const x of l) try { addFile(x.file, x.title); k++; } catch (e) { log('wallpaper engine', e); } return k; },
   };
   const DOCK_API = {
-    open: openApp, menu: toggleMenu, media: (k) => win32.mediaKey(k), panel: (k) => win32.systemPanel(String(k)), activate: (h) => { if (wins.some((w) => w.h === String(h))) win32.activate(String(h)); }, moldura: () => ctx.openUI(), shuffle: () => ctx.shuffle(), hide: () => menu?.hide(), apps: API.apps, icon: API.icon,
+    open: openApp, menu: toggleMenu, media: (k) => win32.mediaKey(k), pop: (m) => togglePop(String(m)), popHide: () => pop?.hide(), volume, background, backgroundOpen, backgroundEnd, settings: openSettings, activate: (h) => { if (wins.some((w) => w.h === String(h))) win32.activate(String(h)); }, moldura: () => ctx.openUI(), shuffle: () => ctx.shuffle(), hide: () => menu?.hide(), apps: API.apps, icon: API.icon,
     power: (k) => { const a = { bloquear: ['rundll32.exe', ['user32.dll,LockWorkStation']], reiniciar: ['shutdown.exe', ['/r', '/t', '0']], desligar: ['shutdown.exe', ['/s', '/t', '0']] }[k]; if (a && win32.isWin) run(path.join(SYS, a[0]), a[1]).catch((e) => log('energia', e)); },
   };
-  const owns = (wc) => [dock, menu].some((w) => w && !w.isDestroyed() && w.webContents === wc);
+  const owns = (wc) => [dock, menu, pop].some((w) => w && !w.isDestroyed() && w.webContents === wc);
   let relay;
   for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, (_e, _d, what) => {
     if (what?.every((m) => m === 'workArea')) return; // somos nós mesmos reservando espaço: reagir aqui vira um laço
     clearTimeout(relay);
     relay = setTimeout(() => { if (dock && !dock.isDestroyed()) { replaceBar(); pushDock(false); } }, 1200);
   });
-  app.on('will-quit', () => { mp?.kill(); globalShortcut.unregisterAll(); });
+  app.on('will-quit', () => { mp?.kill(); vp?.kill(); ip?.kill(); globalShortcut.unregisterAll(); });
   syncDock(); syncMusic(); syncIcons();
   return { API, DOCK_API, owns, syncMusic, music: () => music, refreshDock: () => pushDock(false) };
 };
